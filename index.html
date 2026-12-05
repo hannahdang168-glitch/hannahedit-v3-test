@@ -118,7 +118,7 @@
   <div class="logo">H</div>
   <h1>HannahEdit V3 TEST — Quay Màn Hình Giảng Bài</h1>
   <div class="badge testbadge">⚠ BẢN TEST — CHƯA PHÁT HÀNH · MÁY TÍNH (Chrome / Edge)</div>
-  <span class="verstamp">V3 TEST · bản 05/12 11:00</span>
+  <span class="verstamp">V3 TEST · bản 05/12 11:24</span>
 </header>
 
 <div id="topbar">
@@ -229,12 +229,19 @@
       <summary>✨ Làm đẹp (bật sẵn)</summary>
       <div class="body">
         <label class="toggle" style="margin-top:0;"><input type="checkbox" id="chkBeauty" checked> Bật làm đẹp (thấy ngay trên khung mặt)</label>
+        <p class="status" id="camInfo" style="margin-top:6px;">Webcam: chưa bật</p>
         <div class="row" style="margin-top:8px;">
           <button class="btn small gold" id="btnNatural">✨ Mức Tự nhiên</button>
+          <button class="btn small gold" id="btnGlamour">💄 Trang điểm rõ</button>
         </div>
+        <p class="status">Lớp môi/má/mắt cần trình duyệt bắt được mặt (FaceDetector); không có thì các lớp này tự tắt — mịn da, độ nét, sáng, khử ám vàng vẫn chạy.</p>
         <div class="ctl">
           <label>Mịn da <output id="oSmooth">55</output></label>
           <input type="range" id="rSmooth" min="0" max="100" value="55">
+        </div>
+        <div class="ctl">
+          <label>Độ nét (giữ lông mày, mi, tóc, viền môi) <output id="oSharp">40</output></label>
+          <input type="range" id="rSharp" min="0" max="100" value="40">
         </div>
         <div class="ctl">
           <label>Đầy má <output id="oCheek">35</output></label>
@@ -253,9 +260,33 @@
           <input type="range" id="rBright" min="-20" max="40" value="8">
         </div>
         <label class="toggle"><input type="checkbox" id="chkDeYellow" checked> Khử ám vàng</label>
+        <div class="row" style="margin-top:10px;">
+          <button class="btn small" id="btnHoldRaw">👁 Giữ để so Trước/Sau</button>
+          <button class="btn small" id="btnBigFace">🔍 Xem khung mặt lớn</button>
+        </div>
+        <div id="bigFaceBox" style="display:none; margin-top:10px;">
+          <canvas id="bigFace" width="380" height="300" style="width:100%; border-radius:10px; background:#000; display:block;"></canvas>
+          <p class="status">Chỉ để xem cho rõ — file xuất vẫn giữ cỡ khung mặt đã chọn (ví dụ 14%).</p>
+        </div>
       </div>
     </details>
 
+    <details class="card" id="harnessCard">
+      <summary>🧪 Kiểm tra làm đẹp (ảnh mẫu)</summary>
+      <div class="body">
+        <!-- Ảnh mẫu: chân dung miễn phí Unsplash (không phải ảnh người dùng).
+             Nguồn: https://images.unsplash.com/photo-1494790108377-be9c29b29330 (Unsplash License, dùng tự do) -->
+        <p class="status" style="margin-top:0;">Chạy đúng hàm xử lý của app trên 1 ảnh chân dung mẫu ở 3 mức: <b>Tắt (0) · Mức 50 · Trang điểm rõ</b>.</p>
+        <div class="row" style="margin-top:8px;">
+          <button class="btn small gold" id="btnHarness">▶ Chạy kiểm tra</button>
+        </div>
+        <label class="toggle"><input type="checkbox" id="chkHarnessMotion"> Mô phỏng chuyển động — ảnh mẫu TĨNH, tự xoay ±10° để xem màu môi có lem khỏi viền không</label>
+        <canvas id="harnessCanvas" width="1140" height="430" style="width:100%; margin-top:10px; background:#000; border-radius:10px; display:block;"></canvas>
+        <div class="row" style="margin-top:8px;">
+          <button class="btn small" id="btnHarnessPng" disabled>⬇ Tải ảnh so sánh (.png)</button>
+        </div>
+      </div>
+    </details>
 
   </aside>
 </main>
@@ -298,6 +329,10 @@ const blurCanvas = document.createElement('canvas');
 const bctx = blurCanvas.getContext('2d');
 const warpCanvas = document.createElement('canvas');
 const wctx = warpCanvas.getContext('2d');
+const rawCanvas = document.createElement('canvas');   // khung camera GỐC chưa xử lý (cho Độ nét + trả chi tiết vùng mặt)
+const rctx = rawCanvas.getContext('2d');
+const maskCanvas = document.createElement('canvas');  // mặt nạ mềm hợp nhất (union) cho vùng mắt / vùng chi tiết
+const mctx = maskCanvas.getContext('2d');
 
 /* ---------- Tiện ích ---------- */
 let toastTimer = null;
@@ -348,9 +383,14 @@ function drawCover(c, video, x, y, w, h) {
    nếu trình duyệt có; không có thì tự tắt — các lớp toàn khung (mịn da,
    sáng, khử ám vàng, glow) vẫn chạy bình thường, không phụ thuộc bắt mặt.
    ===================================================================== */
-const PRESET_NATURAL = { smooth: [[3, 0.20], [6, 0.11]], lift: 0.07, warm: 0.22, warmCol: '255,170,145', sat: 0.05, faceSat: 0.10, blush: 0.05, glow: 0.05, deShine: true };
+const PRESET_NATURAL = { smooth: [[3, 0.20], [6, 0.11]], lift: 0.07, warm: 0.22, warmCol: '255,170,145', sat: 0.05, faceSat: 0.10, blush: 0.12, glow: 0.05, deShine: true };
+const PRESET_GLAMOUR = { smooth: [[3, 0.20], [6, 0.11]], lift: 0.05, warm: 0.28, warmCol: '255,170,145', sat: 0.07, faceSat: 0.16, blush: 0.30, glow: 0.04, deShine: true };
 let beautyOn = true;
-const beautyUser = { smooth: 55, cheek: 35, lip: 55, eye: 55 };
+let activePreset = 'natural';   // 'natural' | 'glamour'
+const beautyUser = { smooth: 55, cheek: 35, lip: 55, eye: 55, sharp: 40 };
+let showRaw = false;            // giữ nút so Trước/Sau: hiện khung camera gốc
+let camResText = '';            // độ phân giải webcam THẬT (track.getSettings)
+let camFpsText = '';
 let recBright = 8;        // Độ sáng: -20..+40 (%), preset Tự nhiên = +8
 let deyellowOn = true;
 
@@ -359,23 +399,39 @@ let faceBox = null;         // {x,y,w,h} trong toạ độ faceCanvas
 let faceConf = 0;           // 0..1 — độ tươi của việc theo dõi
 let faceLandmarks = null;   // điểm mốc mắt/miệng trong toạ độ faceCanvas
 let makeupFade = 0;         // 0..1 — mọi lớp bám mặt mờ dần ~250ms khi mất dấu mặt
+let turnFade = 1;           // 0..1 — lớp màu (môi/má/mắt) mờ dần khi mặt quay nghiêng mạnh
 let faceDetector = null, faceDetectTried = false, faceDetectBusy = false;
 
-function coverTransform(vw, vh, w, h) {
-  const s = Math.max(w / vw, h / vh);
-  return { s: s, ox: (w - vw * s) / 2, oy: (h - vh * s) / 2 };
-}
+/* faceCanvas nay = khung camera ở ĐỘ PHÂN GIẢI GỐC của nguồn (không còn là
+   canvas bé bằng cỡ PiP như bản cũ — đó là một gốc gây mờ). Ánh xạ điểm mốc:
+   nhân với procScale = bề ngang faceCanvas / bề ngang nguồn. */
+let procScale = 1;
+let faceSrcDims = { w: 0, h: 0 };   // kích thước nguồn mà faceBox/landmarks đang theo
 function mapPointToFace(x, y) {
-  const vw = camVideo.videoWidth, vh = camVideo.videoHeight;
-  if (!vw || !vh) return null;
-  const t = coverTransform(vw, vh, faceCanvas.width, faceCanvas.height);
-  return { x: t.ox + x * t.s, y: t.oy + y * t.s };
+  return { x: x * procScale, y: y * procScale };
 }
 function mapBoxToFace(b) {
-  const vw = camVideo.videoWidth, vh = camVideo.videoHeight;
-  if (!vw || !vh) return null;
-  const t = coverTransform(vw, vh, faceCanvas.width, faceCanvas.height);
-  return { x: t.ox + b.x * t.s, y: t.oy + b.y * t.s, w: b.width * t.s, h: b.height * t.s };
+  return { x: b.x * procScale, y: b.y * procScale, w: b.width * procScale, h: b.height * procScale };
+}
+/* Ước lượng mặt có đang nhìn thẳng không, từ hình học điểm mốc:
+   tỉ lệ khoảng cách mũi→mắt trái / mũi→mắt phải lệch mạnh = đang quay đầu.
+   Thiếu điểm mốc thì giữ nguyên giá trị cũ (mặc định coi như thẳng). */
+let faceFrontal = 1;
+function estimateFrontal(lm) {
+  if (!lm) return faceFrontal;
+  const eyes = lm.eye || [], nose = lm.nose || [];
+  if (!eyes.length || !nose.length) return faceFrontal;
+  const avg = arr => { let x = 0, y = 0; arr.forEach(p => { x += p.x; y += p.y; }); return { x: x / arr.length, y: y / arr.length }; };
+  const n = avg(nose);
+  // tách mắt trái/phải theo tâm khung mặt đã ánh xạ
+  const cxF = faceBox ? faceBox.x + faceBox.w / 2 : Infinity;
+  const el = eyes.filter(p => p.x < cxF), er = eyes.filter(p => p.x >= cxF);
+  if (!el.length || !er.length) return faceFrontal;
+  const a = avg(el), b = avg(er);
+  const dL = Math.hypot(n.x - a.x, n.y - a.y), dR = Math.hypot(n.x - b.x, n.y - b.y);
+  if (dL < 2 || dR < 2) return faceFrontal;
+  const ratio = dL / dR;
+  return (ratio > 0.55 && ratio < 1.8) ? 1 : 0;
 }
 function mapLandmarksFace(lm) {
   if (!lm || !lm.length) return null;
@@ -417,7 +473,9 @@ function trackFaceStep() {
           faceBox.h += (mapped.h - faceBox.h) * a;
         } else faceBox = mapped;
         faceConf = Math.min(1, faceConf + 0.5);
+        faceSrcDims = { w: camVideo.videoWidth, h: camVideo.videoHeight };
         faceLandmarks = mapLandmarksFace(faces[0].landmarks || faces[0].landmark || null);
+        faceFrontal = estimateFrontal(faceLandmarks);
         return;
       }
     }
@@ -514,9 +572,12 @@ function lipPassFace(k, anchoredK) {
     mw = faceBox.w * 0.44; mh = faceBox.h * 0.13;
   }
   const iw = mw * 0.82, ih = mh * 0.82;
-  const a = 0.30 * k * (beautyUser.lip / 50) * anchoredK * makeupFade;
+  // anchoredK ở đây = anchoredFactor × makeupFade × turnFade (gộp ở processFace).
+  // Thang trung thực: môi 100 → alpha đỉnh 0.55, 50 → ~0.28, 0 = không tô.
+  const a = 0.55 * k * (beautyUser.lip / 100) * anchoredK;
   if (a <= 0.004 || iw < 4) return;
   fctx.save();
+  fctx.globalCompositeOperation = 'overlay';
   fctx.translate(cx, cy); fctx.scale(1, Math.max(0.25, ih / iw)); fctx.translate(-cx, -cy);
   const g = fctx.createRadialGradient(cx, cy, 0, cx, cy, iw / 2);
   g.addColorStop(0, 'rgba(216,64,96,' + a.toFixed(3) + ')');
@@ -544,7 +605,8 @@ function eyePassFace(k, anchoredK) {
     eyes = [{ x: ecx - edx, y: ey }, { x: ecx + edx, y: ey }];
   }
   const r = faceBox.w * 0.13;
-  const a = 0.55 * k * (beautyUser.eye / 50) * anchoredK * makeupFade;
+  // anchoredK = anchoredFactor × makeupFade × turnFade. Mắt 100 → alpha 0.40.
+  const a = 0.40 * k * (beautyUser.eye / 100) * anchoredK;
   if (a <= 0.01) return;
   if (warpCanvas.width !== W || warpCanvas.height !== H) { warpCanvas.width = W; warpCanvas.height = H; }
   wctx.save();
@@ -553,14 +615,23 @@ function eyePassFace(k, anchoredK) {
   wctx.drawImage(faceCanvas, 0, 0);
   try { wctx.filter = 'none'; } catch (e) {}
   wctx.restore();
-  wctx.globalCompositeOperation = 'destination-in';
+  /* BUG cũ đã sửa: hai gradient mắt từng được áp lần lượt bằng 'destination-in'
+     → mặt nạ thành GIAO của hai mắt ≈ rỗng, lớp sáng mắt gần như không bao
+     giờ hiện. Nay dựng mặt nạ HỢP (union) trên maskCanvas rồi mới cắt. */
+  if (maskCanvas.width !== W || maskCanvas.height !== H) { maskCanvas.width = W; maskCanvas.height = H; }
+  mctx.save();
+  mctx.clearRect(0, 0, W, H);
+  mctx.globalCompositeOperation = 'source-over';
   eyes.forEach(function (e) {
-    const g = wctx.createRadialGradient(e.x, e.y, 0, e.x, e.y, r);
-    g.addColorStop(0, 'rgba(0,0,0,0.95)');
-    g.addColorStop(1, 'rgba(0,0,0,0)');
-    wctx.fillStyle = g;
-    wctx.fillRect(e.x - r, e.y - r, r * 2, r * 2);
+    const g = mctx.createRadialGradient(e.x, e.y, 0, e.x, e.y, r);
+    g.addColorStop(0, 'rgba(255,255,255,0.95)');
+    g.addColorStop(1, 'rgba(255,255,255,0)');
+    mctx.fillStyle = g;
+    mctx.fillRect(e.x - r, e.y - r, r * 2, r * 2);
   });
+  mctx.restore();
+  wctx.globalCompositeOperation = 'destination-in';
+  wctx.drawImage(maskCanvas, 0, 0);
   wctx.globalCompositeOperation = 'source-over';
   fctx.save();
   fctx.globalAlpha = Math.min(1, a);
@@ -624,36 +695,143 @@ function faceShapePassFace() {
   fctx.restore();
 }
 
-/* Xử lý trọn gói lên faceCanvas: vẽ camera (cover) → các lớp làm đẹp. */
-function processFace(pw, ph) {
+/* Tâm hai mắt: từ điểm mốc nếu có, không thì suy từ khung mặt. */
+function eyeCenters() {
+  if (!faceBox) return [];
+  const pts = faceLandmarks && faceLandmarks.eye;
+  if (pts && pts.length >= 2) {
+    const cxF = faceBox.x + faceBox.w / 2;
+    const avg = function (arr) { if (!arr.length) return null; let x = 0, y = 0; arr.forEach(function (p) { x += p.x; y += p.y; }); return { x: x / arr.length, y: y / arr.length }; };
+    const el = avg(pts.filter(function (p) { return p.x < cxF; })), er = avg(pts.filter(function (p) { return p.x >= cxF; }));
+    if (el && er) return [el, er];
+  }
+  const ey = faceBox.y + faceBox.h * 0.40, edx = faceBox.w * 0.21, ecx = faceBox.x + faceBox.w / 2;
+  return [{ x: ecx - edx, y: ey }, { x: ecx + edx, y: ey }];
+}
+/* Vẽ 1 elip trắng mềm vào maskCanvas (mặt nạ hợp). */
+function maskEllipse(cx, cy, rx, ry, peak) {
+  if (rx < 2 || ry < 2) return;
+  mctx.save();
+  mctx.translate(cx, cy); mctx.scale(1, Math.max(0.2, ry / rx)); mctx.translate(-cx, -cy);
+  const g = mctx.createRadialGradient(cx, cy, 0, cx, cy, rx);
+  g.addColorStop(0, 'rgba(255,255,255,' + peak + ')');
+  g.addColorStop(1, 'rgba(255,255,255,0)');
+  mctx.fillStyle = g;
+  mctx.fillRect(cx - rx, cy - rx, rx * 2, rx * 2);
+  mctx.restore();
+}
+/* Mịn da KHÔNG đụng vào chi tiết: sau khi phủ lớp mờ, trả lại hình GỐC ở
+   vùng mắt+lông mày, môi, lỗ mũi và đường tóc (qua mặt nạ mềm hợp nhất). */
+function featurePunchBack() {
+  if (!faceBox) return;
+  const W = faceCanvas.width, H = faceCanvas.height;
+  if (maskCanvas.width !== W || maskCanvas.height !== H) { maskCanvas.width = W; maskCanvas.height = H; }
+  mctx.save();
+  mctx.clearRect(0, 0, W, H);
+  mctx.globalCompositeOperation = 'source-over';
+  const bw = faceBox.w, bh = faceBox.h, cxF = faceBox.x + bw / 2;
+  eyeCenters().forEach(function (e) { maskEllipse(e.x, e.y - bh * 0.03, bw * 0.17, bh * 0.12, 0.95); });
+  const pts = faceLandmarks && faceLandmarks.mouth;
+  if (pts && pts.length) {
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    pts.forEach(function (p) { if (p.x < x0) x0 = p.x; if (p.x > x1) x1 = p.x; if (p.y < y0) y0 = p.y; if (p.y > y1) y1 = p.y; });
+    maskEllipse((x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0) * 0.62, Math.max(4, (y1 - y0) * 1.1), 0.95);
+  } else {
+    maskEllipse(cxF, faceBox.y + bh * 0.80, bw * 0.27, bh * 0.07, 0.95);
+  }
+  maskEllipse(cxF, faceBox.y + bh * 0.66, bw * 0.10, bh * 0.05, 0.9);   // lỗ mũi
+  maskEllipse(cxF, faceBox.y + bh * 0.03, bw * 0.42, bh * 0.09, 0.9);   // đường tóc
+  mctx.restore();
+  if (warpCanvas.width !== W || warpCanvas.height !== H) { warpCanvas.width = W; warpCanvas.height = H; }
+  wctx.save();
+  wctx.clearRect(0, 0, W, H);
+  wctx.drawImage(rawCanvas, 0, 0);
+  wctx.globalCompositeOperation = 'destination-in';
+  wctx.drawImage(maskCanvas, 0, 0);
+  wctx.globalCompositeOperation = 'source-over';
+  wctx.restore();
+  fctx.save();
+  fctx.globalAlpha = Math.min(0.95, (beautyUser.smooth / 100) * 1.1);
+  fctx.drawImage(warpCanvas, 0, 0);
+  fctx.restore();
+}
+/* Độ nét: phủ hình gốc lên bản đã mịn bằng 'overlay' — kéo chi tiết
+   lông mày, đường mi, tóc, viền môi trở lại. Tách hẳn khỏi Mịn da. */
+function detailPass() {
+  const a = (beautyUser.sharp / 100) * 0.85;
+  if (a <= 0.01) return;
+  fctx.save();
+  fctx.globalCompositeOperation = 'overlay';
+  fctx.globalAlpha = a;
+  fctx.drawImage(rawCanvas, 0, 0);
+  fctx.restore();
+}
+
+/* Kích thước xử lý = độ phân giải GỐC của nguồn camera, chặn 1920×1080.
+   Bản cũ xử lý ngay trên canvas bằng cỡ PiP hiển thị (vài trăm px) rồi lại
+   bị các lớp mờ thu nhỏ ÷3/÷6 chồng lên → mờ cả mặt. Nay xử lý full-res,
+   PiP chỉ CẮT (cover) từ khung đã xử lý này. */
+function procDimsFor(srcW, srcH) {
+  if (!srcW || !srcH) return null;
+  const s = Math.min(1, 1920 / srcW, 1080 / srcH);
+  return { w: Math.max(2, Math.round(srcW * s)), h: Math.max(2, Math.round(srcH * s)), s: s };
+}
+/* Xử lý trọn gói lên faceCanvas từ 1 nguồn (video camera hoặc ảnh tĩnh của
+   harness kiểm tra): nguồn → các lớp làm đẹp. */
+function processFace(src) {
+  src = src || camVideo;
+  const sw = src.videoWidth || src.naturalWidth || src.width;
+  const sh = src.videoHeight || src.naturalHeight || src.height;
+  const d = procDimsFor(sw, sh);
+  if (!d) return;
+  const pw = d.w, ph = d.h;
+  procScale = pw / sw;
   if (faceCanvas.width !== pw || faceCanvas.height !== ph) { faceCanvas.width = pw; faceCanvas.height = ph; }
-  // Cập nhật makeupFade mỗi khung: hiện/mờ dần ~250ms theo dấu mặt.
-  const mkTarget = anchoredFactor() > 0.03 ? 1 : 0;
+  if (rawCanvas.width !== pw || rawCanvas.height !== ph) { rawCanvas.width = pw; rawCanvas.height = ph; }
+  // Cập nhật makeupFade + turnFade mỗi khung: hiện/mờ dần ~250ms.
+  const aK0 = anchoredFactor();
+  const mkTarget = aK0 > 0.03 ? 1 : 0;
   makeupFade += (mkTarget - makeupFade) * 0.25;
   if (Math.abs(mkTarget - makeupFade) < 0.02) makeupFade = mkTarget;
+  const tnTarget = aK0 > 0.03 ? faceFrontal : 0;
+  turnFade += (tnTarget - turnFade) * 0.25;
+  if (Math.abs(tnTarget - turnFade) < 0.02) turnFade = tnTarget;
+  // Hệ số chung cho mọi lớp MÀU bám mặt: bắt mặt × độ tươi × độ thẳng mặt.
+  const regK = aK0 * makeupFade * turnFade;
+
+  // Ảnh gốc chưa xử lý — để Độ nét + trả chi tiết vùng mặt dùng lại.
+  rctx.save();
+  try { rctx.filter = 'none'; } catch (e) {}
+  rctx.drawImage(src, 0, 0, pw, ph);
+  rctx.restore();
 
   if (!beautyOn) {
     // Tắt làm đẹp: chỉ giữ Độ sáng chị đã chỉnh.
     fctx.filter = 'brightness(' + r2(1 + recBright / 100) + ')';
-    drawCover(fctx, camVideo, 0, 0, pw, ph);
+    fctx.drawImage(src, 0, 0, pw, ph);
     fctx.filter = 'none';
     return;
   }
-  const p = PRESET_NATURAL, k = 1;
+  const p = activePreset === 'glamour' ? PRESET_GLAMOUR : PRESET_NATURAL, k = 1;
   // Lớp nền: nâng sáng + tươi màu theo preset, khử ám vàng hạ bão hoà ấm.
   fctx.filter = 'brightness(' + r2((1 + recBright / 100) * (1 + p.lift * 0.6)) + ') contrast(1.04) saturate(' + r2((deyellowOn ? 0.96 : 1.05) + p.sat * k) + ')';
-  drawCover(fctx, camVideo, 0, 0, pw, ph);
+  fctx.drawImage(src, 0, 0, pw, ph);
   fctx.filter = 'none';
 
-  // Mịn da nhiều lớp (thanh Mịn da: 50 = đúng preset, 0 = tắt).
-  const smoothF = beautyUser.smooth / 50;
-  if (smoothF > 0) p.smooth.forEach(function (s) {
-    smoothPassFace(s[0], Math.min(0.6, s[1] * k * smoothF));
-  });
+  // Mịn da nhiều lớp (0 = bỏ qua hẳn, trả hình gốc của lớp này).
+  if (beautyUser.smooth > 0) {
+    const smoothF = beautyUser.smooth / 50;
+    p.smooth.forEach(function (s) {
+      smoothPassFace(s[0], Math.min(0.6, s[1] * k * smoothF));
+    });
+    featurePunchBack();   // trả chi tiết mắt/mày/môi/mũi/tóc — da mịn mà mặt vẫn nét
+  }
+  // Độ nét độc lập với Mịn da.
+  if (beautyUser.sharp > 0) detailPass();
   // Warp đầy má bám mặt.
   faceShapePassFace();
   const aK = anchoredFactor();
-  if (p.faceSat > 0 && aK > 0.02) faceSatPassFace(k * aK * makeupFade, p.faceSat);
+  if (p.faceSat > 0 && regK > 0.02) faceSatPassFace(k * regK, p.faceSat);
   // Phủ sắc hồng ấm + nâng sáng mềm; khử ám vàng: lớp ấm còn 45% + phủ
   // lạnh soft-light kéo sắc vàng cam về trung tính (tách khỏi Độ sáng).
   fctx.save();
@@ -671,14 +849,30 @@ function processFace(pw, ph) {
     fctx.fillStyle = 'rgba(168,198,255,' + (0.38 * k).toFixed(3) + ')';
     fctx.fillRect(0, 0, pw, ph);
   }
+  if (activePreset === 'glamour') {
+    // Trang điểm rõ: nâng sáng bằng soft-light (không đẩy sáng trực tiếp → không cháy mặt).
+    fctx.globalCompositeOperation = 'soft-light';
+    fctx.fillStyle = 'rgba(255,255,255,0.18)';
+    fctx.fillRect(0, 0, pw, ph);
+  }
   fctx.restore();
   if (p.glow > 0) glowPassFace(p.glow * k);
-  if (p.blush > 0 && aK > 0.02) blushPassFace(p.blush * k * aK * makeupFade);
-  if (aK > 0.02 && makeupFade > 0.02) {
-    if (p.deShine) shinePassFace(0.32 * k * aK * makeupFade);
-    if (beautyUser.lip > 0) lipPassFace(k, aK);
-    if (beautyUser.eye > 0) eyePassFace(k, aK);
+  if (p.blush > 0 && regK > 0.02) blushPassFace(p.blush * k * regK);
+  if (regK > 0.02) {
+    if (p.deShine) shinePassFace(0.32 * k * regK);
+    if (beautyUser.lip > 0) lipPassFace(k, regK);
+    if (beautyUser.eye > 0) eyePassFace(k, regK);
   }
+}
+
+/* Cắt cover từ 1 nguồn (canvas/video) vào 1 hình chữ nhật đích: tính đúng
+   hình chữ nhật nguồn ở giữa khung gốc, không kéo giãn, không cắt hai lần. */
+function coverDrawSrc(c, src, x, y, w, h) {
+  const sw0 = src.videoWidth || src.width, sh0 = src.videoHeight || src.height;
+  if (!sw0 || !sh0) return;
+  const scale = Math.max(w / sw0, h / sh0);
+  const sw = w / scale, sh = h / scale;
+  c.drawImage(src, (sw0 - sw) / 2, (sh0 - sh) / 2, sw, sh, x, y, w, h);
 }
 
 /* ---------- Vòng vẽ khung ghép (xem trước = video ghép xuất ra) ---------- */
@@ -702,7 +896,7 @@ function renderLoop() {
   if (camStream && camVideo.readyState >= 2 && camVideo.videoWidth) {
     const pw = Math.round(CW * pipSizePct / 100);
     const ph = pipShape === 'rect45' ? Math.round(pw * 5 / 4) : pw;
-    processFace(pw, ph);
+    processFace();   // xử lý ở độ phân giải gốc của camera (faceCanvas full-res)
 
     const margin = Math.round(38 * u);
     const dx = pipCorner === 'br' ? CW - margin - pw : margin;
@@ -711,8 +905,17 @@ function renderLoop() {
     ctx.save();
     pipPath(ctx, dx, dy, pw, ph);
     ctx.clip();
-    ctx.drawImage(faceCanvas, dx, dy);
+    if (showRaw) coverDrawSrc(ctx, camVideo, dx, dy, pw, ph);   // đang giữ so Trước/Sau
+    else coverDrawSrc(ctx, faceCanvas, dx, dy, pw, ph);
     ctx.restore();
+
+    // Khung mặt phóng lớn trong panel làm đẹp (chỉ để xem, không đổi file xuất).
+    if (bigFaceOn) {
+      const bc = $('bigFace'), bx = bc.getContext('2d');
+      bx.fillStyle = '#000'; bx.fillRect(0, 0, bc.width, bc.height);
+      if (showRaw) coverDrawSrc(bx, camVideo, 0, 0, bc.width, bc.height);
+      else coverDrawSrc(bx, faceCanvas, 0, 0, bc.width, bc.height);
+    }
     ctx.save();
     pipPath(ctx, dx, dy, pw, ph);
     ctx.lineWidth = Math.max(2, Math.round(6 * u)); ctx.strokeStyle = '#f5c542'; ctx.stroke();
@@ -751,11 +954,34 @@ function updateSurfaceNotice(stream) {
 function hideSurfaceNotice() { $('surfaceWarn').classList.remove('show', 'monitor', 'safe'); }
 $('surfaceWarnX').addEventListener('click', hideSurfaceNotice);
 
+/* Độ phân giải webcam THẬT đọc từ track đang chạy (không suy đoán):
+   app xin 1080p nhưng thiết bị cho bao nhiêu thì hiện bấy nhiêu. */
+function refreshCamRes() {
+  camResText = ''; camFpsText = '';
+  if (camStream) {
+    const tr = camStream.getVideoTracks()[0];
+    const st = tr && tr.getSettings ? tr.getSettings() : null;
+    if (st && st.width && st.height) {
+      camResText = st.width + '×' + st.height;
+      if (st.frameRate) camFpsText = Math.round(st.frameRate) + 'fps';
+    }
+  }
+  updateCamInfo();
+}
+function updateCamInfo() {
+  const el = $('camInfo');
+  if (!el) return;
+  if (!camStream) { el.textContent = 'Webcam: chưa bật'; return; }
+  const vw = camVideo.videoWidth, vh = camVideo.videoHeight;
+  const d = (vw && vh) ? procDimsFor(vw, vh) : null;
+  el.textContent = 'Webcam: ' + (camResText || '…') + (camFpsText ? ' · ' + camFpsText : '') +
+    ' · Xử lý camera: ' + (d ? d.w + '×' + d.h + ' (theo nguồn thật)' : '…');
+}
 function updateSrcStatus() {
   const sOk = !!screenStream, cOk = !!camStream;
   $('srcStatus').innerHTML =
     'Màn hình: ' + (sOk ? '<span class="ok">đã chọn ✓</span>' + (screenResText ? ' · Màn hình đang quay: ' + screenResText : '') : '<span class="no">chưa chọn</span>') +
-    ' · Camera: ' + (cOk ? '<span class="ok">đã bật ✓</span>' : '<span class="no">chưa bật</span>');
+    ' · Camera: ' + (cOk ? '<span class="ok">đã bật ✓</span>' + (camResText ? ' · Webcam: ' + camResText + (camFpsText ? ' · ' + camFpsText : '') : '') : '<span class="no">chưa bật</span>');
   // Webcam là TUỲ CHỌN: chỉ cần có màn hình là quay được (khung mặt tự vắng khi tắt camera).
   $('btnRecord').disabled = !sOk || recording || countingDown;
 }
@@ -806,6 +1032,7 @@ $('btnCam').addEventListener('click', async () => {
     camStream = null;
     camVideo.srcObject = null;
     faceBox = null; faceConf = 0; faceLandmarks = null; makeupFade = 0;
+    refreshCamRes();
     $('btnCam').textContent = '📷 Bật camera';
     updateSrcStatus();
     toast('Đã tắt camera.');
@@ -817,7 +1044,7 @@ $('btnCam').addEventListener('click', async () => {
   }
   try {
     const stream = await navigator.mediaDevices.getUserMedia({
-      video: { width: { ideal: 1920 }, height: { ideal: 1080 } },
+      video: { width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } },
       audio: true
     });
     if (camStream) camStream.getTracks().forEach(t => t.stop());
@@ -825,9 +1052,11 @@ $('btnCam').addEventListener('click', async () => {
     camVideo.srcObject = stream;
     await camVideo.play().catch(() => {});
     faceBox = null; faceConf = 0; faceLandmarks = null; makeupFade = 0;
+    refreshCamRes();
+    setTimeout(() => { refreshCamRes(); updateSrcStatus(); }, 400);
     $('btnCam').textContent = '📷 Tắt camera';
     updateSrcStatus();
-    toast('Đã bật camera ✓ — làm đẹp đang áp sẵn, chị chỉnh trước khi quay nhé.');
+    toast('Đã bật camera ✓' + (camResText ? ' — Webcam: ' + camResText : '') + ' — làm đẹp đang áp sẵn, chị chỉnh trước khi quay nhé.');
   } catch (err) {
     if (err && (err.name === 'NotAllowedError' || err.name === 'SecurityError')) {
       toast('Chưa cấp quyền camera/micro. Bấm biểu tượng ổ khoá trên thanh địa chỉ, cho phép Camera + Micro rồi bấm lại nhé.');
@@ -972,17 +1201,49 @@ function setSliderVal(id, out, v, fmt) {
 }
 function applyNaturalQuick() {
   beautyOn = true; $('chkBeauty').checked = true;
-  beautyUser.smooth = 55; beautyUser.cheek = 35; beautyUser.lip = 55; beautyUser.eye = 55;
+  activePreset = 'natural';
+  beautyUser.smooth = 55; beautyUser.cheek = 35; beautyUser.lip = 55; beautyUser.eye = 55; beautyUser.sharp = 40;
   setSliderVal('rSmooth', 'oSmooth', 55);
   setSliderVal('rCheek', 'oCheek', 35);
   setSliderVal('rLip', 'oLip', 55);
   setSliderVal('rEye', 'oEye', 55);
+  setSliderVal('rSharp', 'oSharp', 40);
   deyellowOn = true; $('chkDeYellow').checked = true;
   recBright = 8;
   setSliderVal('rBright', 'oBright', 8, v => (v >= 0 ? '+' : '') + v);
-  toast('Đã áp mức Tự nhiên: mịn da 55 · đầy má 35 · môi 55 · mắt 55 · sáng +8 · khử ám vàng.');
+  toast('Đã áp mức Tự nhiên: mịn da 55 · đầy má 35 · môi 55 · mắt 55 · nét 40 · sáng +8 · khử ám vàng.');
 }
 $('btnNatural').addEventListener('click', applyNaturalQuick);
+function applyGlamour() {
+  beautyOn = true; $('chkBeauty').checked = true;
+  activePreset = 'glamour';
+  beautyUser.smooth = 45; beautyUser.cheek = 35; beautyUser.lip = 90; beautyUser.eye = 85; beautyUser.sharp = 55;
+  setSliderVal('rSmooth', 'oSmooth', 45);
+  setSliderVal('rCheek', 'oCheek', 35);
+  setSliderVal('rLip', 'oLip', 90);
+  setSliderVal('rEye', 'oEye', 85);
+  setSliderVal('rSharp', 'oSharp', 55);
+  deyellowOn = true; $('chkDeYellow').checked = true;
+  recBright = 6;   // sáng vừa, chặn +6 + lớp soft-light → không cháy mặt
+  setSliderVal('rBright', 'oBright', 6, v => (v >= 0 ? '+' : '') + v);
+  toast('Đã áp mức Trang điểm rõ: môi 90 · mắt 85 · má hồng rõ · sáng +6 · nét 55.');
+}
+$('btnGlamour').addEventListener('click', applyGlamour);
+$('rSharp').addEventListener('input', e => { beautyUser.sharp = +e.target.value; $('oSharp').textContent = beautyUser.sharp; });
+/* Giữ để so Trước/Sau: giữ chuột/chạm = xem khung camera GỐC, thả ra = làm đẹp lại. */
+let bigFaceOn = false;
+(function () {
+  const hold = $('btnHoldRaw');
+  const on = e => { e.preventDefault(); showRaw = true; hold.classList.add('gold'); };
+  const off = () => { showRaw = false; hold.classList.remove('gold'); };
+  hold.addEventListener('pointerdown', on);
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => hold.addEventListener(ev, off));
+  $('btnBigFace').addEventListener('click', () => {
+    bigFaceOn = !bigFaceOn;
+    $('bigFaceBox').style.display = bigFaceOn ? 'block' : 'none';
+    $('btnBigFace').textContent = bigFaceOn ? '🔍 Ẩn khung mặt lớn' : '🔍 Xem khung mặt lớn';
+  });
+})();
 $('chkBeauty').addEventListener('change', e => {
   beautyOn = e.target.checked;
   toast(beautyOn ? 'Đã bật làm đẹp — thấy ngay trên khung mặt.' : 'Đã tắt làm đẹp — quay bằng mặt thật.');
@@ -999,6 +1260,134 @@ $('chkDeYellow').addEventListener('change', e => { deyellowOn = e.target.checked
 $('selShape').addEventListener('change', e => { pipShape = e.target.value; });
 $('selCorner').addEventListener('change', e => { pipCorner = e.target.value; });
 $('rPip').addEventListener('input', e => { pipSizePct = +e.target.value; $('oPip').textContent = pipSizePct + '%'; });
+
+/* =====================================================================
+   HARNESS KIỂM TRA LÀM ĐẸP — chỉ có ở bản TEST.
+   Chạy ĐÚNG processFace của app trên 1 ảnh chân dung mẫu miễn phí
+   (sample-portrait.jpg, Unsplash — KHÔNG phải ảnh người dùng) ở 3 mức
+   Tắt / 50 / Trang điểm rõ, vẽ lưới so sánh 3 ô + tải PNG.
+   "Mô phỏng chuyển động" = xoay ẢNH TĨNH ±10° (ghi rõ là mô phỏng).
+   ===================================================================== */
+const sampleImg = new Image();
+let sampleReady = false, sampleFace = null;   // {box, landmarks} theo toạ độ ẢNH
+sampleImg.onload = () => { sampleReady = true; };
+sampleImg.src = 'sample-portrait.jpg';
+const motionCanvas = document.createElement('canvas');
+const moctx = motionCanvas.getContext('2d');
+
+async function detectSampleFace() {
+  sampleFace = null;
+  if (!window.FaceDetector) return;
+  try {
+    if (!faceDetector) { faceDetectTried = true; faceDetector = new FaceDetector({ fastMode: true, maxDetectedFaces: 1 }); }
+    const faces = await faceDetector.detect(sampleImg);
+    if (faces && faces.length) sampleFace = { box: faces[0].boundingBox, landmarks: faces[0].landmarks || faces[0].landmark || null };
+  } catch (e) { sampleFace = null; }
+}
+function saveBeautyState() {
+  return { on: beautyOn, preset: activePreset, user: Object.assign({}, beautyUser), bright: recBright, dy: deyellowOn,
+    box: faceBox, lm: faceLandmarks, conf: faceConf, fade: makeupFade, tfade: turnFade, frontal: faceFrontal, shapeK: faceShapeK };
+}
+function restoreBeautyState(s) {
+  beautyOn = s.on; activePreset = s.preset; Object.assign(beautyUser, s.user); recBright = s.bright; deyellowOn = s.dy;
+  faceBox = s.box; faceLandmarks = s.lm; faceConf = s.conf; makeupFade = s.fade; turnFade = s.tf; faceFrontal = s.frontal; faceShapeK = s.shapeK;
+}
+function setHarnessMode(mode) {
+  if (mode === 'off') { beautyOn = false; recBright = 0; return; }
+  beautyOn = true; deyellowOn = true;
+  if (mode === '50') {
+    activePreset = 'natural';
+    beautyUser.smooth = 50; beautyUser.cheek = 50; beautyUser.lip = 50; beautyUser.eye = 50; beautyUser.sharp = 50;
+    recBright = 8;
+  } else {
+    activePreset = 'glamour';
+    beautyUser.smooth = 45; beautyUser.cheek = 35; beautyUser.lip = 90; beautyUser.eye = 85; beautyUser.sharp = 55;
+    recBright = 6;
+  }
+}
+/* Đặt faceBox/điểm mốc của ảnh mẫu (đã xoay angleRad + phóng z quanh tâm) vào
+   toạ độ faceCanvas, sẵn sàng cho processFace chạy ngay sau đó. */
+function setStillFace(srcW, srcH, angleRad, z) {
+  faceBox = null; faceLandmarks = null; faceConf = 0; makeupFade = 1; turnFade = 1; faceShapeK = 0; faceFrontal = 1;
+  if (!sampleFace) return;
+  const d = procDimsFor(srcW, srcH); if (!d) return;
+  const sc = d.w / srcW, cx = srcW / 2, cy = srcH / 2;
+  const c = Math.cos(angleRad), sn = Math.sin(angleRad);
+  const rot = (x, y) => { const dx = (x - cx) * z, dy = (y - cy) * z; return { x: (cx + dx * c - dy * sn) * sc, y: (cy + dx * sn + dy * c) * sc }; };
+  const b = sampleFace.box;
+  const p1 = rot(b.x, b.y), p2 = rot(b.x + b.width, b.y + b.height);
+  faceBox = { x: Math.min(p1.x, p2.x), y: Math.min(p1.y, p2.y), w: Math.abs(p2.x - p1.x), h: Math.abs(p2.y - p1.y) };
+  faceConf = 1;
+  const out = {}; let any = false;
+  (sampleFace.landmarks || []).forEach(function (L) {
+    if (!L || !L.locations || !L.type) return;
+    L.locations.forEach(function (loc) { (out[L.type] = out[L.type] || []).push(rot(loc.x, loc.y)); any = true; });
+  });
+  faceLandmarks = any ? out : null;
+}
+let harnessMotionOn = false, harnessRaf = null;
+function drawHarness() {
+  const hc = $('harnessCanvas'), hx = hc.getContext('2d');
+  const W = hc.width, H = hc.height, labelH = 34, colW = W / 3, imgH = H - labelH;
+  hx.fillStyle = '#0a0518'; hx.fillRect(0, 0, W, H);
+  if (!sampleReady) {
+    hx.fillStyle = '#c9bce8'; hx.font = '16px "Segoe UI", sans-serif';
+    hx.fillText('Đang tải ảnh mẫu…', 16, 30);
+    return;
+  }
+  const saved = saveBeautyState();
+  const iw = sampleImg.naturalWidth, ih = sampleImg.naturalHeight;
+  const angle = harnessMotionOn ? Math.sin(performance.now() / 1400) * 10 * Math.PI / 180 : 0;
+  const modes = [['off', 'Tắt (0)'], ['50', 'Mức 50'], ['glam', 'Trang điểm rõ']];
+  modes.forEach(function (m, i) {
+    let srcEl = sampleImg, z = 1;
+    if (angle) {
+      z = 1.18;
+      if (motionCanvas.width !== iw || motionCanvas.height !== ih) { motionCanvas.width = iw; motionCanvas.height = ih; }
+      moctx.save();
+      moctx.clearRect(0, 0, iw, ih);
+      moctx.translate(iw / 2, ih / 2); moctx.rotate(angle); moctx.scale(z, z);
+      moctx.drawImage(sampleImg, -iw / 2, -ih / 2);
+      moctx.restore();
+      srcEl = motionCanvas;
+    }
+    setHarnessMode(m[0]);
+    setStillFace(iw, ih, angle, z);
+    processFace(srcEl);
+    coverDrawSrc(hx, faceCanvas, i * colW, 0, colW, imgH);
+    hx.fillStyle = '#ffd970'; hx.font = '700 17px "Segoe UI", sans-serif'; hx.textAlign = 'center';
+    hx.fillText(m[1], i * colW + colW / 2, H - 11);
+    hx.textAlign = 'left';
+  });
+  restoreBeautyState(saved);
+}
+$('btnHarness').addEventListener('click', async () => {
+  if (!sampleReady) { toast('Ảnh mẫu đang tải, thử lại sau giây lát.'); return; }
+  await detectSampleFace();
+  drawHarness();
+  $('btnHarnessPng').disabled = false;
+  toast(sampleFace
+    ? 'Đã chạy kiểm tra trên ảnh mẫu — bắt được mặt ✓, lớp môi/má/mắt có áp.'
+    : 'Đã chạy kiểm tra — trình duyệt này không có FaceDetector nên lớp môi/má/mắt tắt, chỉ còn lớp toàn khung.');
+});
+$('chkHarnessMotion').addEventListener('change', e => {
+  harnessMotionOn = e.target.checked;
+  if (harnessMotionOn) {
+    if (!sampleFace) detectSampleFace().then(drawHarness);
+    const loop = () => { if (!harnessMotionOn) return; drawHarness(); harnessRaf = requestAnimationFrame(loop); };
+    loop();
+  } else if (harnessRaf) cancelAnimationFrame(harnessRaf);
+});
+$('btnHarnessPng').addEventListener('click', () => {
+  $('harnessCanvas').toBlob(b => {
+    if (!b) return;
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(b);
+    a.download = 'hannahedit-v3-test-so-sanh-lam-dep.png';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  });
+});
 
 /* ---------- Quay 3 luồng cùng lúc ---------- */
 let recorders = [], recResults = {}, timerInt = null, recStartAt = 0, expectedRecs = 3;
