@@ -133,11 +133,12 @@
   <div class="logo">H</div>
   <h1>HannahEdit V3 TEST — Quay Màn Hình Giảng Bài</h1>
   <div class="badge testbadge">⚠ BẢN TEST — CHƯA PHÁT HÀNH · MÁY TÍNH (Chrome / Edge)</div>
-  <span class="verstamp">V3 TEST · bản 05/12 12:38</span>
+  <span class="verstamp">V3 TEST · bản 05/12 12:58</span>
 </header>
 
 <div id="topbar">
   <button class="btn gold" id="btnScreen">🖥️ Chọn màn hình</button>
+  <label class="toggle" style="margin-top:0" title="Chỉ bật khi thật sự cần quay mọi thao tác trên màn hình"><input type="checkbox" id="chkMonitor"> Nâng cao: cho phép quay TOÀN MÀN HÌNH (cửa sổ app sẽ lọt vào video)</label>
   <button class="btn gold" id="btnCam">📷 Bật camera</button>
   <label class="qlabel">Chất lượng
     <select id="selQuality" title="4K 3840×2160 (tối đa theo màn hình) · Full HD 1920×1080 · HD 1280×720">
@@ -154,7 +155,7 @@
   <p id="srcStatus">Màn hình: <span class="no">chưa chọn</span> · Camera: <span class="no">chưa bật</span></p>
 </div>
 
-<div class="warnbar">⚠️ Chọn <b>1 cửa sổ</b> để chữ nhắc không lọt hình · hoặc chọn <b>Toàn bộ màn hình</b> để quay mọi thao tác.</div>
+<div class="warnbar">⚠️ Chọn <b>1 cửa sổ/tab bài giảng</b> — app tự ẩn lựa chọn “toàn màn hình” để tránh lồng cửa sổ.</div>
 
 <div id="stepsbar">
   <span class="step"><b>1</b> · Dán kịch bản</span>
@@ -433,6 +434,13 @@ let lmUpdatedAt = 0;        // lần cuối bắt được mặt (performance.no
 let makeupFade = 0;         // 0..1 — mọi lớp bám mặt mờ dần ~250ms khi mất dấu mặt
 let turnFade = 1;           // 0..1 — lớp màu (môi/má/mắt) mờ dần khi mặt quay nghiêng mạnh
 let regionK = 0;            // 0..1 — mức áp THỰC TẾ của các lớp màu ở khung gần nhất (faceConf × makeupFade × turnFade, KHÔNG còn cổng cỡ mặt) — để dòng trạng thái nói thật
+/* Guard riêng cho lớp MÔI khi nói (chống lem/trễ khi môi chuyển động):
+   lipOpenK giảm lực tô khi há miệng to; lipMotionK giảm lực khi tâm môi
+   di chuyển nhanh. Cả hai nhân vào hệ số của lớp môi VÀ vào regionK để
+   dòng "mức áp thực tế" phản ánh đúng lực tô môi sau guard. */
+let lipOpenK = 1;           // 1 = miệng khép; há to (openness ≥ 0.35) → 0.35
+let lipMotionK = 1;         // 1 = môi đứng yên; di chuyển nhanh → 0.5
+let lipCentroidPrev = null; // tâm môi (toạ độ chuẩn hoá) của lần bắt mặt trước — cho motion guard
 
 /* faceCanvas nay = khung camera ở ĐỘ PHÂN GIẢI GỐC của nguồn (không còn là
    canvas bé bằng cỡ PiP như bản cũ — đó là một gốc gây mờ). Ánh xạ điểm mốc:
@@ -473,6 +481,28 @@ function traceLm(c, idxs) {
   if (started) c.closePath();
 }
 function lmPath(c, idxs) { if (!lmPx) return false; c.beginPath(); traceLm(c, idxs); return true; }
+/* Như traceLm nhưng co/giãn đa giác quanh một tâm (cx, cy) theo hệ số s —
+   dùng cho lớp môi: viền ngoài co vào (s < 1), viền trong giãn ra (s > 1). */
+function traceLmScaled(c, idxs, cx, cy, s) {
+  if (!lmPx) return;
+  let started = false;
+  for (let j = 0; j < idxs.length; j++) {
+    const p = lmPx[idxs[j]]; if (!p) continue;
+    const x = cx + (p.x - cx) * s, y = cy + (p.y - cy) * s;
+    if (!started) { c.moveTo(x, y); started = true; } else c.lineTo(x, y);
+  }
+  if (started) c.closePath();
+}
+/* Độ há miệng = khoảng cách dọc giữa môi trong trên (điểm 13) và môi
+   trong dưới (điểm 14), chia cho bề ngang miệng (hai khoé 61 ↔ 291).
+   Miệng khép ≈ 0.05–0.10; nói/há to tăng dần. Không có điểm mốc → 0. */
+function lipOpenness() {
+  const top = lmPoint(13), bot = lmPoint(14), cL = lmPoint(61), cR = lmPoint(291);
+  if (!top || !bot || !cL || !cR) return 0;
+  const w = Math.hypot(cR.x - cL.x, cR.y - cL.y);
+  if (w < 4) return 0;
+  return Math.max(0, Math.hypot(bot.x - top.x, bot.y - top.y) / w);
+}
 /* Đa giác điểm mốc phóng quanh tâm (mặt nạ mắt/mày rộng hơn viền thật cho biên mềm). */
 function lmPathScaled(c, idxs, cx, cy, s) {
   if (!lmPx) return false;
@@ -520,8 +550,10 @@ function refreshLandmarks() {
   faceFrontal = estimateFrontal();
 }
 /* Bắt mặt cho webcam — gọi trong renderLoop ngay trước processFace.
-   detectForVideo chạy tại máy; gọi tối đa ~25 lần/giây. */
-let lmLastCall = 0;
+   detectForVideo chạy tại máy MỖI khung hình render (đã bỏ nhịp 40ms
+   ~25 lần/giây của bản cũ — đó là một nửa độ trễ khiến son không theo
+   kịp môi khi nói). Làm mượt điểm mốc cũng nới từ 0.55 → 0.70 để điểm
+   mốc bám nhanh hơn; rung nhẹ còn lại do các lớp màu tự mờ xử lý. */
 function trackFaceStep() {
   if (!camStream || !camVideo.videoWidth || camVideo.readyState < 2) return;
   const eng = window.mpFace;
@@ -529,22 +561,40 @@ function trackFaceStep() {
   if (eng.state === 'idle') { eng.ensure().then(updateLmStatus); return; }
   if (eng.state !== 'ready') return;
   const now = performance.now();
-  if (now - lmLastCall < 40) return;
-  lmLastCall = now;
   const res = eng.detectVideo(camVideo);
   if (res === undefined) return;              // engine chưa sẵn sàng — giữ nguyên trạng thái
   if (res) {
     if (lmNorm && lmNorm.length === res.length) {
       for (let i = 0; i < res.length; i++) {   // làm mượt điểm mốc giữa các khung cho lớp màu khỏi rung
-        lmNorm[i].x += (res[i].x - lmNorm[i].x) * 0.55;
-        lmNorm[i].y += (res[i].y - lmNorm[i].y) * 0.55;
+        lmNorm[i].x += (res[i].x - lmNorm[i].x) * 0.70;
+        lmNorm[i].y += (res[i].y - lmNorm[i].y) * 0.70;
       }
     } else lmNorm = res;
+    /* Motion guard cho lớp môi: tâm môi (trung bình LIP_OUTER, toạ độ
+       chuẩn hoá) di chuyển càng nhanh giữa hai lần bắt mặt, lực tô môi
+       càng giảm tạm thời (tối đa −50%) để đa giác trễ không lem ra
+       ngoài môi; đứng yên thì hồi lại dần. */
+    let cx = 0, cy = 0, cn = 0;
+    for (let j = 0; j < LM.LIP_OUTER.length; j++) {
+      const p = lmNorm[LM.LIP_OUTER[j]]; if (p) { cx += p.x; cy += p.y; cn++; }
+    }
+    if (cn) {
+      cx /= cn; cy /= cn;
+      let motTarget = 1;
+      if (lipCentroidPrev) {
+        const v = Math.hypot(cx - lipCentroidPrev.x, cy - lipCentroidPrev.y);
+        motTarget = v <= 0.004 ? 1 : v >= 0.014 ? 0.5 : 1 - (v - 0.004) / 0.010 * 0.5;
+      }
+      lipMotionK += (motTarget - lipMotionK) * 0.3;
+      lipCentroidPrev = { x: cx, y: cy };
+    }
     lmUpdatedAt = now;
     faceConf = Math.min(1, faceConf + 0.5);
     faceSrcDims = { w: camVideo.videoWidth, h: camVideo.videoHeight };
   } else {
     faceConf *= 0.7;                          // không thấy mặt → rã dần, lớp vùng tự tắt
+    lipCentroidPrev = null;
+    lipMotionK += (1 - lipMotionK) * 0.3;
   }
 }
 /* Dòng trạng thái landmark trong panel làm đẹp — luôn nói thật. */
@@ -657,15 +707,21 @@ function blushPassFace(maxAlpha) {
 // trên môi nhạt gần như không đổi màu. Thang: alpha chính = (môi/100) ×
 // anchoredK × 0.65 → môi 55/regK 1 ≈ 0.36 sắc thật, môi 90 ≈ 0.59; thêm
 // một lượt soft-light bằng 0.5× alpha đó cho độ bóng. 0 = không tô.
-// Không có điểm mốc → KHÔNG vẽ.
+// LỀ AN TOÀN: đa giác tô được thu vào trong — viền ngoài co về tâm môi
+// 10% (×0.90), viền trong giãn ra 10% (×1.10) — nên tô hơi thiếu một
+// chút còn hơn lem ra ngoài viền môi hay vào răng/khoang miệng khi môi
+// đang chuyển động. anchoredK đã gồm guard há miệng + guard chuyển
+// động (gộp ở processFace). Không có điểm mốc → KHÔNG vẽ.
 function lipPassFace(k, anchoredK) {
   if (!lmPx) return;
   const a = 0.65 * k * (beautyUser.lip / 100) * anchoredK;
   if (a <= 0.004) return;
+  const cen = lmAvg(LM.LIP_OUTER);
+  if (!cen) return;
   fctx.save();
   fctx.beginPath();
-  traceLm(fctx, LM.LIP_OUTER);
-  traceLm(fctx, LM.LIP_INNER);
+  traceLmScaled(fctx, LM.LIP_OUTER, cen.x, cen.y, 0.90);
+  traceLmScaled(fctx, LM.LIP_INNER, cen.x, cen.y, 1.10);
   fctx.globalCompositeOperation = 'source-over';
   fctx.fillStyle = 'rgba(216,64,96,' + a.toFixed(3) + ')';
   fctx.fill('evenodd');
@@ -879,7 +935,18 @@ function processFace(src) {
   // độ bám × độ tươi × độ thẳng mặt — KHÔNG nhân cổng cỡ mặt nữa.
   // (Cổng cỡ mặt chỉ còn ở warp Đầy má trong faceShapePassFace.)
   const regK = faceConf * makeupFade * turnFade;
-  regionK = regK;
+  /* Guard môi khi NÓI (chống lem lúc há miệng): độ há openness > 0.12
+     thì lực tô môi giảm dần, ≥ 0.35 chỉ còn 35% — thay vì kéo giãn vòng
+     son theo miệng đang mở; miệng khép lại thì hồi dần (lerp 0.35/khung).
+     lipMotionK (guard chuyển động nhanh) tính ở trackFaceStep. Cả hai
+     nhân vào hệ số lớp môi VÀ vào regionK để dòng "mức áp thực tế" báo
+     đúng lực tô môi sau guard. */
+  const openNow = lipOpenness();
+  const openTarget = openNow <= 0.12 ? 1 : openNow >= 0.35 ? 0.35 : 1 - (openNow - 0.12) / 0.23 * 0.65;
+  lipOpenK += (openTarget - lipOpenK) * 0.35;
+  if (Math.abs(openTarget - lipOpenK) < 0.02) lipOpenK = openTarget;
+  const lipK = regK * lipOpenK * lipMotionK;
+  regionK = lipK;
 
   // Ảnh gốc chưa xử lý — để Độ nét + trả chi tiết vùng mặt dùng lại.
   rctx.save();
@@ -941,7 +1008,7 @@ function processFace(src) {
   if (p.blush > 0 && regK > 0.02) blushPassFace(p.blush * k * regK);
   if (regK > 0.02) {
     if (p.deShine) shinePassFace(0.32 * k * regK);
-    if (beautyUser.lip > 0) lipPassFace(k, regK);
+    if (beautyUser.lip > 0) lipPassFace(k, lipK);
     if (beautyUser.eye > 0) eyePassFace(k, regK);
   }
 }
@@ -1075,10 +1142,34 @@ $('btnScreen').addEventListener('click', async () => {
   }
   try {
     const q = QUALITIES[quality];
-    const stream = await navigator.mediaDevices.getDisplayMedia({
+    const plainOpts = {
       video: { width: { ideal: q.w }, height: { ideal: q.h }, frameRate: { ideal: 30 } },
       audio: true
-    });
+    };
+    /* Mặc định LOẠI TRỪ bề mặt toàn màn hình + tab của chính app
+       (selfBrowserSurface / monitorTypeSurfaces / surfaceSwitching =
+       'exclude') để không quay trúng chính cửa sổ app → video lồng cửa
+       sổ vô hạn + chữ nhắc lọt hình. Chỉ khi chị tự bật ô "Nâng cao"
+       (chkMonitor) mới gọi bản thường cho phép toàn màn hình. Trình
+       duyệt cũ không hiểu các tuỳ chọn này có thể ném TypeError → thử
+       lại bằng lời gọi thường; nếu người dùng tự huỷ (NotAllowedError)
+       thì KHÔNG mở lại hộp chọn. */
+    const allowMonitor = $('chkMonitor') && $('chkMonitor').checked;
+    let stream;
+    if (allowMonitor) {
+      stream = await navigator.mediaDevices.getDisplayMedia(plainOpts);
+    } else {
+      try {
+        stream = await navigator.mediaDevices.getDisplayMedia(Object.assign({}, plainOpts, {
+          selfBrowserSurface: 'exclude',
+          monitorTypeSurfaces: 'exclude',
+          surfaceSwitching: 'exclude'
+        }));
+      } catch (optErr) {
+        if (optErr && optErr.name === 'NotAllowedError') throw optErr;
+        stream = await navigator.mediaDevices.getDisplayMedia(plainOpts);
+      }
+    }
     if (screenStream) screenStream.getTracks().forEach(t => t.stop());
     screenStream = stream;
     screenVideo.srcObject = stream;
@@ -1413,6 +1504,7 @@ function setHarnessMode(mode) {
    độ thẳng mặt từ chính các điểm này, y như đường webcam. */
 function setStillFace(srcW, srcH, angleRad, z) {
   faceBox = null; lmNorm = null; lmPx = null; faceConf = 0; makeupFade = 1; turnFade = 1; faceShapeK = 0; faceFrontal = 1;
+  lipOpenK = 1; lipMotionK = 1; lipCentroidPrev = null;   // ảnh tĩnh: guard môi trung tính (chỉ openness hình học của chính ảnh mới áp trong processFace)
   const rec = getSample(sampleKey);
   if (!rec.face) return;
   const cx = srcW / 2, cy = srcH / 2;
