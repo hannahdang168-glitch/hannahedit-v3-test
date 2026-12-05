@@ -133,7 +133,7 @@
   <div class="logo">H</div>
   <h1>HannahEdit V3 TEST — Quay Màn Hình Giảng Bài</h1>
   <div class="badge testbadge">⚠ BẢN TEST — CHƯA PHÁT HÀNH · MÁY TÍNH (Chrome / Edge)</div>
-  <span class="verstamp">V3 TEST · bản 05/12 11:40</span>
+  <span class="verstamp">V3 TEST · bản 05/12 12:38</span>
 </header>
 
 <div id="topbar">
@@ -307,6 +307,7 @@
           <button class="btn small gold" id="btnHarness">▶ Chạy kiểm tra</button>
         </div>
         <label class="toggle"><input type="checkbox" id="chkHarnessMotion"> Mô phỏng chuyển động — ảnh mẫu TĨNH, tự xoay ±10° để xem màu môi có lem khỏi viền không</label>
+        <label class="toggle"><input type="checkbox" id="chkHarnessFar"> Mô phỏng khung xa (mặt ~25% khung) — MÔ PHỎNG: ảnh mẫu được thu nhỏ, đặt giữa nền tối như khi quay bài giảng ở xa, để kiểm lớp màu còn thấy rõ khi mặt nhỏ trong khung</label>
         <canvas id="harnessCanvas" width="1140" height="430" style="width:100%; margin-top:10px; background:#000; border-radius:10px; display:block;"></canvas>
         <div class="row" style="margin-top:8px;">
           <button class="btn small" id="btnHarnessPng" disabled>⬇ Tải ảnh so sánh (.png)</button>
@@ -412,7 +413,7 @@ function drawCover(c, video, x, y, w, h) {
    Các lớp toàn khung (mịn da, sáng, khử ám vàng, glow) vẫn chạy bình
    thường kể cả khi bộ landmark chưa tải xong hoặc lỗi.
    ===================================================================== */
-const PRESET_NATURAL = { smooth: [[3, 0.20], [6, 0.11]], lift: 0.07, warm: 0.22, warmCol: '255,170,145', sat: 0.05, faceSat: 0.10, blush: 0.12, glow: 0.05, deShine: true };
+const PRESET_NATURAL = { smooth: [[3, 0.20], [6, 0.11]], lift: 0.07, warm: 0.22, warmCol: '255,170,145', sat: 0.05, faceSat: 0.10, blush: 0.18, glow: 0.05, deShine: true };
 const PRESET_GLAMOUR = { smooth: [[3, 0.20], [6, 0.11]], lift: 0.05, warm: 0.28, warmCol: '255,170,145', sat: 0.07, faceSat: 0.16, blush: 0.30, glow: 0.04, deShine: true };
 let beautyOn = true;
 let activePreset = 'natural';   // 'natural' | 'glamour'
@@ -431,6 +432,7 @@ let lmPx = null;            // 468 điểm mốc đã đổi sang toạ độ fa
 let lmUpdatedAt = 0;        // lần cuối bắt được mặt (performance.now)
 let makeupFade = 0;         // 0..1 — mọi lớp bám mặt mờ dần ~250ms khi mất dấu mặt
 let turnFade = 1;           // 0..1 — lớp màu (môi/má/mắt) mờ dần khi mặt quay nghiêng mạnh
+let regionK = 0;            // 0..1 — mức áp THỰC TẾ của các lớp màu ở khung gần nhất (faceConf × makeupFade × turnFade, KHÔNG còn cổng cỡ mặt) — để dòng trạng thái nói thật
 
 /* faceCanvas nay = khung camera ở ĐỘ PHÂN GIẢI GỐC của nguồn (không còn là
    canvas bé bằng cỡ PiP như bản cũ — đó là một gốc gây mờ). Ánh xạ điểm mốc:
@@ -557,13 +559,20 @@ function updateLmStatus() {
   if (!eng || eng.state === 'idle') txt = 'Landmark: chưa tải — tự tải khi bật camera hoặc chạy kiểm tra; lớp môi/má/mắt đang tắt.';
   else if (eng.state === 'loading') txt = 'Landmark: đang tải mô hình MediaPipe (tại máy)…';
   else if (eng.state === 'error') txt = 'Landmark: LỖI tải mô hình (' + eng.error + ') — lớp môi/má/mắt tắt; mịn da, độ nét, sáng, khử ám vàng vẫn chạy.';
-  else if (lmNorm && faceConf > 0.05) txt = 'Landmark: đang bám ✓ (MediaPipe Face Landmarker · ' + (eng.delegate || 'GPU') + ' · chạy tại máy) — lớp môi/má/mắt đang bật.';
+  else if (lmNorm && faceConf > 0.05) {
+    const pct = Math.round(regionK * 100);
+    txt = 'Landmark: đang bám ✓ (MediaPipe Face Landmarker · ' + (eng.delegate || 'GPU') + ' · chạy tại máy) — '
+      + (regionK > 0.25 ? 'lớp môi/má/mắt đang bật' : 'đang bám nhưng lớp màu đang rất nhẹ')
+      + ' · mức áp thực tế: ' + pct + '%.';
+  }
   else txt = 'Landmark: mất bám — lớp môi/má/mắt đã tắt (không vẽ lên vùng đoán).';
   if (el.textContent !== txt) el.textContent = txt;
 }
 setInterval(updateLmStatus, 700);
-/* Hệ số áp cho lớp bám mặt: mặt trong khung PiP chiếm tỉ lệ lớn nên
-   ngưỡng cỡ mặt tính theo bề ngang faceCanvas. */
+/* Cổng cỡ mặt — NAY CHỈ còn dùng cho warp Đầy má (mặt quá nhỏ thì warp
+   dễ méo). Các lớp MÀU (môi/má/mắt) KHÔNG đi qua cổng này nữa: đa giác
+   điểm mốc đặt đúng ở mọi cỡ mặt, nên strength của lớp màu chỉ còn
+   faceConf × makeupFade × turnFade (xem processFace). */
 function anchoredFactor() {
   if (!faceBox || faceConf <= 0.03) return 0;
   const frac = faceBox.w / Math.max(1, faceCanvas.width);
@@ -642,22 +651,26 @@ function blushPassFace(maxAlpha) {
 }
 // Màu môi: tô GIỮA viền môi ngoài và viền môi trong (điểm mốc MediaPipe
 // LIP_OUTER − LIP_INNER, fill evenodd) — chỉ trong viền môi thật, không
-// còn hộp ellipse đoán như bản cũ. anchoredK ở đây = anchoredFactor ×
-// makeupFade × turnFade (gộp ở processFace). Thang trung thực: môi 100 →
-// alpha đỉnh 0.55, 50 → ~0.28, 0 = không tô. Không có điểm mốc → KHÔNG vẽ.
+// còn hộp ellipse đoán như bản cũ. anchoredK ở đây = faceConf × makeupFade
+// × turnFade (gộp ở processFace — KHÔNG còn cổng cỡ mặt). Lớp chính nay là
+// 'source-over' với màu môi bão hoà: bản cũ dùng overlay + soft-light nên
+// trên môi nhạt gần như không đổi màu. Thang: alpha chính = (môi/100) ×
+// anchoredK × 0.65 → môi 55/regK 1 ≈ 0.36 sắc thật, môi 90 ≈ 0.59; thêm
+// một lượt soft-light bằng 0.5× alpha đó cho độ bóng. 0 = không tô.
+// Không có điểm mốc → KHÔNG vẽ.
 function lipPassFace(k, anchoredK) {
   if (!lmPx) return;
-  const a = 0.55 * k * (beautyUser.lip / 100) * anchoredK;
+  const a = 0.65 * k * (beautyUser.lip / 100) * anchoredK;
   if (a <= 0.004) return;
   fctx.save();
   fctx.beginPath();
   traceLm(fctx, LM.LIP_OUTER);
   traceLm(fctx, LM.LIP_INNER);
-  fctx.globalCompositeOperation = 'overlay';
+  fctx.globalCompositeOperation = 'source-over';
   fctx.fillStyle = 'rgba(216,64,96,' + a.toFixed(3) + ')';
   fctx.fill('evenodd');
   fctx.globalCompositeOperation = 'soft-light';
-  fctx.fillStyle = 'rgba(216,64,96,' + (a * 0.85).toFixed(3) + ')';
+  fctx.fillStyle = 'rgba(216,64,96,' + (a * 0.5).toFixed(3) + ')';
   fctx.fill('evenodd');
   fctx.lineJoin = 'round';
   fctx.strokeStyle = 'rgba(216,64,96,' + (a * 0.45).toFixed(3) + ')';
@@ -667,8 +680,8 @@ function lipPassFace(k, anchoredK) {
 }
 // Sáng mắt: phủ bản sáng lên vùng ĐA GIÁC MẮT từ điểm mốc MediaPipe
 // (phóng 1.45× quanh tâm mắt), mặt nạ HỢP hai mắt được làm mềm cạnh
-// bằng thu/phóng qua blurCanvas. anchoredK = anchoredFactor × makeupFade
-// × turnFade. Mắt 100 → alpha 0.40. Không có điểm mốc → không vẽ.
+// bằng thu/phóng qua blurCanvas. anchoredK = faceConf × makeupFade
+// × turnFade (không còn cổng cỡ mặt). Mắt 100 → alpha 0.40. Không có điểm mốc → không vẽ.
 function eyePassFace(k, anchoredK) {
   if (!faceBox || !lmPx) return;
   const W = faceCanvas.width, H = faceCanvas.height;
@@ -854,15 +867,19 @@ function processFace(src) {
   if (rawCanvas.width !== pw || rawCanvas.height !== ph) { rawCanvas.width = pw; rawCanvas.height = ph; }
   refreshLandmarks();   // điểm mốc MediaPipe → toạ độ faceCanvas + faceBox + độ thẳng mặt
   // Cập nhật makeupFade + turnFade mỗi khung: hiện/mờ dần ~250ms.
-  const aK0 = anchoredFactor();
-  const mkTarget = aK0 > 0.03 ? 1 : 0;
+  // Đích mờ nay tính theo ĐỘ BÁM (faceConf) — không còn cổng cỡ mặt:
+  // mặt nhỏ ở khung xa vẫn giữ lớp màu, chỉ mất bám/nghiêng mới mờ đi.
+  const mkTarget = faceConf > 0.03 ? 1 : 0;
   makeupFade += (mkTarget - makeupFade) * 0.25;
   if (Math.abs(mkTarget - makeupFade) < 0.02) makeupFade = mkTarget;
-  const tnTarget = aK0 > 0.03 ? faceFrontal : 0;
+  const tnTarget = faceConf > 0.03 ? faceFrontal : 0;
   turnFade += (tnTarget - turnFade) * 0.25;
   if (Math.abs(tnTarget - turnFade) < 0.02) turnFade = tnTarget;
-  // Hệ số chung cho mọi lớp MÀU bám mặt: bắt mặt × độ tươi × độ thẳng mặt.
-  const regK = aK0 * makeupFade * turnFade;
+  // Hệ số chung cho mọi lớp MÀU bám mặt (môi/má/mắt/sáng vùng mặt):
+  // độ bám × độ tươi × độ thẳng mặt — KHÔNG nhân cổng cỡ mặt nữa.
+  // (Cổng cỡ mặt chỉ còn ở warp Đầy má trong faceShapePassFace.)
+  const regK = faceConf * makeupFade * turnFade;
+  regionK = regK;
 
   // Ảnh gốc chưa xử lý — để Độ nét + trả chi tiết vùng mặt dùng lại.
   rctx.save();
@@ -895,7 +912,6 @@ function processFace(src) {
   if (beautyUser.sharp > 0) detailPass();
   // Warp đầy má bám mặt.
   faceShapePassFace();
-  const aK = anchoredFactor();
   if (p.faceSat > 0 && regK > 0.02) faceSatPassFace(k * regK, p.faceSat);
   // Phủ sắc hồng ấm + nâng sáng mềm; khử ám vàng: lớp ấm còn 45% + phủ
   // lạnh soft-light kéo sắc vàng cam về trung tính (tách khỏi Độ sáng).
@@ -1356,7 +1372,9 @@ function getSample(key) {
 getSample('frontal');
 const motionCanvas = document.createElement('canvas');
 const moctx = motionCanvas.getContext('2d');
-let harnessFrontal = 1, harnessTurnFade = 1;
+const farCanvas = document.createElement('canvas');
+const farctx = farCanvas.getContext('2d');
+let harnessFrontal = 1, harnessTurnFade = 1, harnessRegK = 0, harnessFarOn = false;
 
 async function detectSampleFace() {
   const rec = getSample(sampleKey);
@@ -1400,7 +1418,11 @@ function setStillFace(srcW, srcH, angleRad, z) {
   const cx = srcW / 2, cy = srcH / 2;
   const c = Math.cos(angleRad), sn = Math.sin(angleRad);
   lmNorm = rec.face.map(function (p) {
-    const px = p.x * srcW, py = p.y * srcH;
+    // Mô phỏng khung xa: ảnh thu về 25% bề ngang, đặt giữa khung → điểm
+    // mốc cũng phải co về 25% quanh tâm (offset 0.375 = (1 − 0.25) / 2).
+    const bx = harnessFarOn ? 0.375 + 0.25 * p.x : p.x;
+    const by = harnessFarOn ? 0.375 + 0.25 * p.y : p.y;
+    const px = bx * srcW, py = by * srcH;
     const dx = (px - cx) * z, dy = (py - cy) * z;
     return { x: (cx + dx * c - dy * sn) / srcW, y: (cy + dx * sn + dy * c) / srcH };
   });
@@ -1433,10 +1455,23 @@ function drawHarness() {
       moctx.restore();
       srcEl = motionCanvas;
     }
+    if (harnessFarOn) {
+      // MÔ PHỎNG khung xa: vẽ nguồn (đã xoay nếu có) thu nhỏ 25%, đặt giữa
+      // nền tối trên canvas cùng tỉ lệ ảnh — pipeline chạy trên khung này,
+      // điểm mốc được co tương ứng trong setStillFace.
+      if (farCanvas.width !== iw || farCanvas.height !== ih) { farCanvas.width = iw; farCanvas.height = ih; }
+      farctx.save();
+      farctx.fillStyle = '#0a0518'; farctx.fillRect(0, 0, iw, ih);
+      const dw = Math.round(iw * 0.25), dh = Math.round(ih * 0.25);
+      farctx.drawImage(srcEl, Math.round((iw - dw) / 2), Math.round((ih - dh) / 2), dw, dh);
+      farctx.restore();
+      srcEl = farCanvas;
+    }
     setHarnessMode(m[0]);
     setStillFace(iw, ih, angle, z);
     processFace(srcEl);
     if (i === 0) { harnessFrontal = faceFrontal; harnessTurnFade = turnFade; }
+    if (i === 2) { harnessRegK = regionK; }
     coverDrawSrc(hx, faceCanvas, i * colW, 0, colW, imgH);
     hx.fillStyle = '#ffd970'; hx.font = '700 17px "Segoe UI", sans-serif'; hx.textAlign = 'center';
     hx.fillText(m[1], i * colW + colW / 2, H - 11);
@@ -1446,7 +1481,13 @@ function drawHarness() {
 }
 function harnessStatusText(rec) {
   if (rec.face) {
-    return 'Lớp môi/má/mắt: ĐANG BẬT (MediaPipe Face Landmarker, chạy tại máy) · Bám mặt: có — ' + rec.face.length + ' điểm mốc · ' + SAMPLES[sampleKey].label + ' · Độ thẳng mặt ước lượng: ' + Math.round(harnessFrontal * 100) + '% (mặt càng nghiêng, lớp màu càng tự mờ theo turnFade).';
+    const pct = Math.round(harnessRegK * 100);
+    const head = harnessRegK > 0.25
+      ? 'Lớp môi/má/mắt: ĐANG BẬT (MediaPipe Face Landmarker, chạy tại máy)'
+      : 'Lớp môi/má/mắt: đang bám nhưng lớp màu đang rất nhẹ (MediaPipe Face Landmarker, chạy tại máy)';
+    return head + ' · Bám mặt: có — ' + rec.face.length + ' điểm mốc · ' + SAMPLES[sampleKey].label
+      + (harnessFarOn ? ' · MÔ PHỎNG khung xa (mặt ~25% khung)' : '')
+      + ' · Độ thẳng mặt ước lượng: ' + Math.round(harnessFrontal * 100) + '% · mức áp thực tế: ' + pct + '% (mặt càng nghiêng, lớp màu càng tự mờ theo turnFade).';
   }
   return 'Lớp môi/má/mắt: TẮT — ' + (rec.note || 'không bắt được mặt trong ảnh mẫu.') + ' Các lớp toàn khung (mịn da, độ nét, sáng, khử ám vàng) vẫn chạy.';
 }
@@ -1460,7 +1501,9 @@ $('btnHarness').addEventListener('click', async () => {
   $('btnHarnessPng').disabled = false;
   $('harnessStatus').textContent = harnessStatusText(rec);
   toast(rec.face
-    ? 'Đã chạy kiểm tra — MediaPipe bắt được mặt ✓, lớp môi/má/mắt ĐANG BẬT.'
+    ? (harnessRegK > 0.25
+      ? 'Đã chạy kiểm tra — MediaPipe bắt được mặt ✓, lớp môi/má/mắt ĐANG BẬT (mức áp ' + Math.round(harnessRegK * 100) + '%).'
+      : 'Đã chạy kiểm tra — bắt được mặt ✓ nhưng lớp màu đang rất nhẹ (mức áp ' + Math.round(harnessRegK * 100) + '%).')
     : 'Đã chạy kiểm tra — lớp vùng TẮT: ' + (rec.note || 'không bắt được mặt.'));
 });
 $('selSample').addEventListener('change', async () => {
@@ -1482,6 +1525,15 @@ $('chkHarnessMotion').addEventListener('change', async e => {
     const loop = () => { if (!harnessMotionOn) return; drawHarness(); harnessRaf = requestAnimationFrame(loop); };
     loop();
   } else if (harnessRaf) cancelAnimationFrame(harnessRaf);
+});
+$('chkHarnessFar').addEventListener('change', async e => {
+  harnessFarOn = e.target.checked;
+  const rec = getSample(sampleKey);
+  if (!rec.ready) { toast('Ảnh mẫu đang tải, thử lại sau giây lát.'); return; }
+  if (rec.face === undefined) await detectSampleFace();
+  drawHarness();
+  $('btnHarnessPng').disabled = false;
+  $('harnessStatus').textContent = harnessStatusText(rec);
 });
 $('btnHarnessPng').addEventListener('click', () => {
   $('harnessCanvas').toBlob(b => {
