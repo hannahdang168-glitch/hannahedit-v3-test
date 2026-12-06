@@ -109,6 +109,9 @@
   #surfaceWarn.monitor{ background:rgba(255,93,115,.14); border:1px solid var(--danger); color:#ffd7dd; }
   #surfaceWarn.safe{ background:rgba(81,230,168,.12); border:1px solid var(--ok); color:#c9ffe9; }
   #surfaceWarn .x{ margin-left:auto; background:none; border:none; color:inherit; font-size:16px; cursor:pointer; padding:0 2px; }
+  #hiddenWarn{ display:none; margin:12px 24px 0; max-width:1672px; margin-left:auto; margin-right:auto; border-radius:10px; padding:9px 12px; font-size:13.5px; line-height:1.45; align-items:flex-start; gap:10px; background:rgba(255,93,115,.14); border:1px solid var(--danger); color:#ffd7dd; }
+  #hiddenWarn.show{ display:flex; }
+  #hiddenWarn .x{ margin-left:auto; background:none; border:none; color:inherit; font-size:16px; cursor:pointer; padding:0 2px; }
   /* ===== Khâu xem lại & cắt đầu/cuối ===== */
   .trimbox{ margin-top:10px; border-top:1px dashed var(--line); padding-top:10px; }
   .trimbox .trow{ display:flex; gap:10px; flex-wrap:wrap; align-items:flex-end; }
@@ -141,7 +144,7 @@
   <div class="logo">H</div>
   <h1>HannahEdit V3 TEST — Quay Màn Hình Giảng Bài</h1>
   <div class="badge testbadge">⚠ BẢN TEST — CHƯA PHÁT HÀNH · MÁY TÍNH (Chrome / Edge)</div>
-  <span class="verstamp">V3 TEST · bản 07/12 00:57</span>
+  <span class="verstamp">V3 TEST · bản 07/12 01:03</span>
 </header>
 
 <div id="topbar">
@@ -167,6 +170,8 @@
 
 <div class="warnbar">⚠️ Chọn <b>1 cửa sổ/tab bài giảng</b> — app tự ẩn lựa chọn “toàn màn hình” để tránh lồng cửa sổ.</div>
 
+<div class="warnbar">⚠ <b>Để app ở 1 cửa sổ Chrome RIÊNG — đừng để app thành tab chung cửa sổ với bài giảng: chuyển tab là app ngủ, mất khung mặt.</b> Qua cửa sổ bài giảng thì bấm 🪟 Cửa sổ nổi để thấy mặt mình.</div>
+
 <div id="stepsbar">
   <span class="step"><b>1</b> · Dán kịch bản</span>
   <span class="step"><b>2</b> · Chọn tab/cửa sổ bài giảng</span>
@@ -177,6 +182,8 @@
 </div>
 
 <div id="surfaceWarn"><span id="surfaceWarnText"></span><button class="x" id="surfaceWarnX" title="Ẩn cảnh báo này">✕</button></div>
+
+<div id="hiddenWarn"><span>⚠ App vừa bị khuất (chuyển tab/cửa sổ) trong lúc quay — đoạn đó khung ghép bị đứng hình vì trình duyệt cho app ngủ. Hãy để app ở cửa sổ Chrome riêng, luôn mở, rồi quay lại.</span><button class="x" id="hiddenWarnX" title="Ẩn cảnh báo này">✕</button></div>
 
 <main>
   <section>
@@ -1996,6 +2003,8 @@ function startRecording() {
     return;
   }
   recording = true;
+  hiddenWhileRec = false;   // mỗi lần quay mới: reset cờ "bị khuất giữa lúc quay" + ẩn banner cũ
+  $('hiddenWarn').classList.remove('show');
   $('btnFsStop').style.display = '';
   $('recBadge').style.display = 'flex';
   $('btnRecord').disabled = true;
@@ -2019,6 +2028,23 @@ function stopRecording() {
   updateSrcStatus();
 }
 $('btnStop').addEventListener('click', stopRecording);
+
+/* ---------- Guard: app bị khuất (chuyển tab/cửa sổ) trong lúc quay ----------
+   Tab bị khuất → Chrome dừng requestAnimationFrame → renderLoop đứng →
+   canvas ghép đứng hình trong đoạn đó (MediaRecorder vẫn ghi tiếp trên
+   khung hình đóng băng, KHÔNG phải app tạm dừng). Khi chị quay lại trang,
+   hiện banner đỏ CỐ ĐỊNH (không phải toast tự ẩn) để biết đoạn đó đã hỏng. */
+let hiddenWhileRec = false, hiddenWhileRecAt = 0;
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    if (recording && !hiddenWhileRec) { hiddenWhileRec = true; hiddenWhileRecAt = Date.now(); }
+  } else if (hiddenWhileRec) {
+    hiddenWhileRec = false;
+    $('hiddenWarn').classList.add('show');
+    toast('⚠ App vừa bị khuất trong lúc quay — đoạn đó khung ghép bị đứng hình. Xem banner đỏ phía trên nhé.', 6000);
+  }
+});
+$('hiddenWarnX').addEventListener('click', () => $('hiddenWarn').classList.remove('show'));
 
 /* ---------- Kết quả ---------- */
 let compBlob = null, compDuration = 0, compFileTs = '';
