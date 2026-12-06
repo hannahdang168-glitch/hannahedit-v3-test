@@ -23,6 +23,11 @@
   #topbar select{ width:auto; max-width:132px; }
   #topbar .qlabel{ font-size:13px; color:var(--muted); display:flex; align-items:center; gap:6px; }
   #btnRecord{ font-size:17px; padding:12px 26px; border-radius:12px; }
+  /* ===== Nút gạt Bật/Tắt nguồn (🎤 tiếng · 📷 mặt) + gợi ý cửa sổ nổi ===== */
+  .btn.tgl{ border-radius:999px; }
+  .btn.tgl.on{ background:linear-gradient(145deg,var(--gold),#d9a521); color:#2b1550; border-color:var(--gold); }
+  .btn.tgl.off{ opacity:.5; filter:grayscale(.7); }
+  .piphint{ flex-basis:100%; font-size:12.5px; color:var(--muted); line-height:1.45; }
   #srcStatus{ font-size:13px; color:var(--muted); margin-left:auto; line-height:1.45; }
   #srcStatus .ok{ color:var(--ok); font-weight:700; }
   #srcStatus .no{ color:#ffb3c0; }
@@ -136,13 +141,16 @@
   <div class="logo">H</div>
   <h1>HannahEdit V3 TEST — Quay Màn Hình Giảng Bài</h1>
   <div class="badge testbadge">⚠ BẢN TEST — CHƯA PHÁT HÀNH · MÁY TÍNH (Chrome / Edge)</div>
-  <span class="verstamp">V3 TEST · bản 07/12 00:50</span>
+  <span class="verstamp">V3 TEST · bản 07/12 00:57</span>
 </header>
 
 <div id="topbar">
   <button class="btn gold" id="btnScreen">🖥️ Chọn màn hình</button>
   <label class="toggle" style="margin-top:0" title="Chỉ bật khi thật sự cần quay mọi thao tác trên màn hình"><input type="checkbox" id="chkMonitor"> Nâng cao: cho phép quay TOÀN MÀN HÌNH (cửa sổ app sẽ lọt vào video)</label>
-  <button class="btn gold" id="btnCam">📷 Bật camera</button>
+  <button class="btn tgl off" id="btnMicTgl" title="Bật: thu tiếng của chị vào video · Tắt: chỉ quay màn hình, không thu tiếng nói (tiếng máy tính/tab vẫn giữ nguyên)">🎤 Tiếng của tôi · Đang tắt</button>
+  <button class="btn tgl off" id="btnFaceTgl" title="Bật: hiện mặt ở khung nhỏ góc màn hình · Tắt: chỉ quay màn hình, không có mặt (camera vẫn chạy nền, bật lại là hiện ngay)">📷 Mặt của tôi · Đang tắt</button>
+  <button class="btn" id="btnPipWin" title="Mở cửa sổ nổi luôn nằm trên cùng: thấy khung hình đang quay (màn hình + mặt) và dừng quay / gạt tiếng / gạt mặt ngay tại đó">🪟 Cửa sổ nổi</button>
+  <p class="piphint">🪟 Cửa sổ nổi luôn nằm trên cùng để chị thấy mặt mình khi đang ở cửa sổ bài giảng — quay theo cửa sổ/tab thì cửa sổ nổi không lọt vào video.</p>
   <label class="qlabel">Chất lượng
     <select id="selQuality" title="4K 3840×2160 (tối đa theo màn hình) · Full HD 1920×1080 · HD 1280×720">
       <option value="2160" selected>4K</option>
@@ -350,6 +358,10 @@ function applyQuality() {
 
 /* ---------- Trạng thái ---------- */
 let screenStream = null, camStream = null, micStream = null;   // micStream: micro riêng khi không bật webcam
+let micOn = true, faceOn = true;   // hai nút gạt 🎤 Tiếng / 📷 Mặt — đổi trạng thái THU (không tắt thiết bị), hiệu lực ngay cả khi đang quay
+let micGain = null;                // GainNode của tiếng nói trong bản ghép — tạo ở buildCompositeStream, gạt tiếng là vặn gain 1/0 tại đây
+let pipWin = null, pipCanvasEl = null, pipCtx = null;   // cửa sổ nổi Document PiP: cửa sổ + canvas chép hình + ngữ cảnh vẽ
+let pipEls = {};                   // các nút bên trong cửa sổ nổi (đồng bộ hai chiều với giao diện chính qua syncToggleUI/syncPipUI)
 let screenResText = '';   // độ phân giải THẬT của nguồn màn hình (track.getSettings)
 let pipCorner = 'br', pipSizePct = 17, pipShape = 'rect45';
 let pipPosX = null, pipPosY = null;   // vị trí khung mặt do KÉO TAY (góc trên-trái, dạng tỉ lệ 0..1 theo CW/CH nên giữ nguyên khi đổi chất lượng); null = theo góc chọn nhanh
@@ -1070,7 +1082,7 @@ function renderLoop() {
     ctx.textAlign = 'left';
   }
 
-  if (camStream && camVideo.readyState >= 2 && camVideo.videoWidth) {
+  if (faceOn && camStream && camVideo.readyState >= 2 && camVideo.videoWidth) {
     const pr = pipRect();   // vị trí + cỡ khung: cùng một nguồn cho xem trước, kéo thả và video xuất
     const pw = pr.pw, ph = pr.ph;
     trackFaceStep();   // MediaPipe Face Landmarker (tại máy): cập nhật 468 điểm mốc trước khi xử lý
@@ -1096,6 +1108,11 @@ function renderLoop() {
     pipPath(ctx, dx, dy, pw, ph);
     ctx.lineWidth = Math.max(2, Math.round(6 * u)); ctx.strokeStyle = '#f5c542'; ctx.stroke();
     ctx.restore();
+  }
+  // Cửa sổ nổi đang mở → chép nguyên canvas ghép sang đó mỗi khung: cùng
+  // một canvas nên cửa sổ nổi hiện đúng hình đang được ghi (màn hình + mặt).
+  if (pipCtx && pipCanvasEl) {
+    try { pipCtx.drawImage(stage, 0, 0, pipCanvasEl.width, pipCanvasEl.height); } catch (e) {}
   }
   requestAnimationFrame(renderLoop);
 }
@@ -1157,7 +1174,8 @@ function updateSrcStatus() {
   const sOk = !!screenStream, cOk = !!camStream;
   $('srcStatus').innerHTML =
     'Màn hình: ' + (sOk ? '<span class="ok">đã chọn ✓</span>' + (screenResText ? ' · Màn hình đang quay: ' + screenResText : '') : '<span class="no">chưa chọn</span>') +
-    ' · Camera: ' + (cOk ? '<span class="ok">đã bật ✓</span>' + (camResText ? ' · Webcam: ' + camResText + (camFpsText ? ' · ' + camFpsText : '') : '') : '<span class="no">chưa bật</span>');
+    ' · Camera: ' + (cOk ? (faceOn ? '<span class="ok">đã bật ✓</span>' + (camResText ? ' · Webcam: ' + camResText + (camFpsText ? ' · ' + camFpsText : '') : '') : '<span class="no">đang ẩn (đã gạt tắt Mặt)</span>') : '<span class="no">chưa bật</span>') +
+    ' · Tiếng của tôi: ' + (micOn ? '<span class="ok">đang bật</span>' : '<span class="no">đang tắt</span>');
   // Webcam là TUỲ CHỌN: chỉ cần có màn hình là quay được (khung mặt tự vắng khi tắt camera).
   $('btnRecord').disabled = !sOk || recording || countingDown;
 }
@@ -1225,22 +1243,68 @@ $('btnScreen').addEventListener('click', async () => {
   }
 });
 
-$('btnCam').addEventListener('click', async () => {
-  if (camStream) {
-    // Tắt camera: dừng hẳn track, bỏ khung mặt
-    camStream.getTracks().forEach(t => t.stop());
-    camStream = null;
-    camVideo.srcObject = null;
-    faceBox = null; faceConf = 0; lmNorm = null; lmPx = null; makeupFade = 0;
-    refreshCamRes();
-    $('btnCam').textContent = '📷 Bật camera';
-    updateSrcStatus();
-    toast('Đã tắt camera.');
-    return;
+/* ---------- Hai nút gạt 🎤 Tiếng của tôi / 📷 Mặt của tôi ----------
+   Kiểu CapCut/macOS: gạt là đổi TRẠNG THÁI THU, không tắt thiết bị.
+   - Gạt MẶT tắt: renderLoop ngừng vẽ khung mặt vào canvas ghép (xem
+     trước và video xuất cùng mất mặt), bản "mặt riêng" bị bỏ ở lần quay
+     đó; stream webcam GIỮ NGUYÊN chạy nền → gạt lại là hiện tức thì,
+     không xin quyền lại. Nút "Bật/Tắt camera" cũ đã gộp vào nút này.
+   - Gạt TIẾNG tắt: vặn GainNode tiếng nói trong bản ghép về 0 + tắt
+     track tiếng gốc của camera/micro (bản mặt riêng cũng im tiếng);
+     tiếng MÁY TÍNH/TAB đi đường riêng, không bị đụng.
+   Cả hai gạt dùng được trước và TRONG lúc quay, hiệu lực ngay lập tức.
+   Các nút trong cửa sổ nổi (pipEls) dùng chung state + handler này. */
+function syncToggleUI() {
+  const faceVis = faceOn && !!camStream;   // chưa có stream thì dù ý định là Bật, mặt vẫn chưa hiện
+  const defs = [
+    ['btnMicTgl', micOn, '🎤 Tiếng của tôi'],
+    ['btnFaceTgl', faceVis, '📷 Mặt của tôi']
+  ];
+  defs.forEach(([id, on, label]) => {
+    [$(id), pipEls[id]].forEach(b => {
+      if (!b) return;
+      b.textContent = label + (on ? ' · Đang bật' : ' · Đang tắt');
+      b.classList.toggle('on', on);
+      b.classList.toggle('off', !on);
+    });
+  });
+  if (pipEls.btnFsStopP) pipEls.btnFsStopP.disabled = !recording;
+}
+function syncPipUI() {
+  if (pipEls.btnFsStopP) pipEls.btnFsStopP.disabled = !recording;
+  if (pipEls.btnPrompP) pipEls.btnPrompP.textContent = prompPlaying ? '⏸ Dừng chữ' : (prompEverPlayed ? '▶ Chạy tiếp' : '▶ Chạy chữ');
+}
+function applyMicState() {
+  if (micGain && audioCtx) { try { micGain.gain.value = micOn ? 1 : 0; } catch (e) {} }
+  [camStream, micStream].forEach(s => {
+    if (s) s.getAudioTracks().forEach(t => { t.enabled = micOn; });
+  });
+}
+async function toggleMic() {
+  if (!micOn && !camStream && !micStream) {
+    // Muốn bật tiếng mà chưa có nguồn tiếng nào → xin micro riêng (như lúc bấm Quay).
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      toast('Trình duyệt không hỗ trợ micro. Chị mở bằng Chrome hoặc Edge nhé.');
+      return;
+    }
+    try {
+      micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      toast('Đã nhận micro ✓ — tiếng của chị sẽ vào video.');
+    } catch (err) {
+      toast('Chưa cấp quyền micro nên chưa bật được tiếng. Cho phép Micro trên thanh địa chỉ rồi gạt lại nhé.');
+      return;
+    }
   }
+  micOn = !micOn;
+  applyMicState();
+  syncToggleUI();
+  updateSrcStatus();
+  toast(micOn ? 'Đã BẬT tiếng của chị 🎤' : 'Đã TẮT tiếng — chỉ quay màn hình (+ tiếng máy tính nếu có).');
+}
+async function startCamera() {
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
     toast('Trình duyệt không hỗ trợ camera. Chị mở bằng Chrome hoặc Edge nhé.');
-    return;
+    return false;
   }
   try {
     const stream = await navigator.mediaDevices.getUserMedia({
@@ -1254,10 +1318,12 @@ $('btnCam').addEventListener('click', async () => {
     faceBox = null; faceConf = 0; lmNorm = null; lmPx = null; makeupFade = 0;
     if (window.mpFace) window.mpFace.ensure().then(updateLmStatus);   // nạp lười mô hình landmark (tại máy)
     refreshCamRes();
-    setTimeout(() => { refreshCamRes(); updateSrcStatus(); }, 400);
-    $('btnCam').textContent = '📷 Tắt camera';
+    setTimeout(() => { refreshCamRes(); updateSrcStatus(); syncToggleUI(); }, 400);
+    applyMicState();   // tôn trọng nút gạt tiếng ngay từ track đầu tiên
+    syncToggleUI();
     updateSrcStatus();
     toast('Đã bật camera ✓' + (camResText ? ' — Webcam: ' + camResText : '') + ' — làm đẹp đang áp sẵn, chị chỉnh trước khi quay nhé.');
+    return true;
   } catch (err) {
     if (err && (err.name === 'NotAllowedError' || err.name === 'SecurityError')) {
       toast('Chưa cấp quyền camera/micro. Bấm biểu tượng ổ khoá trên thanh địa chỉ, cho phép Camera + Micro rồi bấm lại nhé.');
@@ -1266,8 +1332,22 @@ $('btnCam').addEventListener('click', async () => {
     } else {
       toast('Chưa bật được camera: ' + (err && err.message ? err.message : 'lỗi không rõ'));
     }
+    return false;
   }
-});
+}
+async function toggleFace() {
+  if (!camStream) {
+    // Chưa có webcam → gạt Mặt chính là thao tác bật camera.
+    if (await startCamera()) faceOn = true;
+  } else {
+    faceOn = !faceOn;
+    if (!faceOn) toast('Đã ẩn mặt — chỉ quay màn hình. Camera vẫn chạy nền, gạt lại là hiện ngay.');
+  }
+  syncToggleUI();
+  updateSrcStatus();
+}
+$('btnMicTgl').addEventListener('click', toggleMic);
+$('btnFaceTgl').addEventListener('click', toggleFace);
 
 /* Đổi chất lượng: canvas đổi ngay; nguồn màn hình đang chạy thì xin lại
    độ phân giải tương ứng (trình duyệt cho tới đâu hay tới đó). */
@@ -1339,6 +1419,7 @@ function setPrompPlaying(on) {
   ['btnTopPromp', 'btnPrompMini', 'btnFsPromp'].forEach(id => {
     const b = $(id); if (b) b.textContent = label;
   });
+  syncPipUI();   // nút chữ trong cửa sổ nổi (nếu đang mở) đi cùng trạng thái này
 }
 function togglePromp() {
   syncPrompter(false);
@@ -1569,7 +1650,7 @@ function stagePoint(e) {
   const r = stage.getBoundingClientRect();
   return { x: (e.clientX - r.left) * CW / r.width, y: (e.clientY - r.top) * CH / r.height };
 }
-function pipShown() { return !!(camStream && camVideo.readyState >= 2 && camVideo.videoWidth); }
+function pipShown() { return !!(faceOn && camStream && camVideo.readyState >= 2 && camVideo.videoWidth); }
 function inPip(x, y) {
   const r = pipRect();
   return x >= r.dx && x <= r.dx + r.pw && y >= r.dy && y <= r.dy + r.ph;
@@ -1831,12 +1912,19 @@ function buildCompositeStream() {
     audioCtx = new (window.AudioContext || window.webkitAudioContext)();
     const dest = audioCtx.createMediaStreamDestination();
     let hasAudio = false;
+    /* Tiếng NÓI (từ camera hoặc micro riêng) đi qua micGain: nút gạt 🎤
+       vặn gain 1/0 là bản ghép đổi tiếng NGAY trong lúc đang quay.
+       Tiếng MÁY TÍNH/TAB nối thẳng vào dest — gạt tiếng không đụng. */
+    micGain = audioCtx.createGain();
+    micGain.gain.value = micOn ? 1 : 0;
     if (camStream && camStream.getAudioTracks().length) {
-      audioCtx.createMediaStreamSource(new MediaStream(camStream.getAudioTracks())).connect(dest);
+      audioCtx.createMediaStreamSource(new MediaStream(camStream.getAudioTracks())).connect(micGain);
+      micGain.connect(dest);
       hasAudio = true;
     } else if (micStream && micStream.getAudioTracks().length) {
       // Không bật webcam → dùng micro riêng đã xin quyền lúc bấm Quay.
-      audioCtx.createMediaStreamSource(new MediaStream(micStream.getAudioTracks())).connect(dest);
+      audioCtx.createMediaStreamSource(new MediaStream(micStream.getAudioTracks())).connect(micGain);
+      micGain.connect(dest);
       hasAudio = true;
     }
     if (screenStream && screenStream.getAudioTracks().length) {
@@ -1871,8 +1959,9 @@ function wait(ms) { return new Promise(r => setTimeout(r, ms)); }
 $('btnRecord').addEventListener('click', async () => {
   if (recording || countingDown) return;
   if (!screenStream) { toast('Chọn tab/cửa sổ bài giảng trước khi quay nhé. Webcam không bắt buộc.'); return; }
-  // Không bật webcam → xin micro riêng để vẫn có tiếng giảng.
-  if (!camStream && !micStream) {
+  // Không bật webcam + gạt Tiếng đang BẬT → xin micro riêng để vẫn có tiếng giảng.
+  // (Gạt Tiếng đang TẮT = chị chủ động quay không tiếng nói → không xin micro.)
+  if (micOn && !camStream && !micStream) {
     try {
       micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
       toast('Đã nhận micro ✓ — quay không webcam, chỉ có tiếng + màn hình.');
@@ -1897,11 +1986,11 @@ $('btnRecord').addEventListener('click', async () => {
 function startRecording() {
   recResults = {};
   recorders = [];
-  expectedRecs = camStream ? 3 : 2;   // không webcam → chỉ có bản ghép + bản màn hình
+  expectedRecs = (camStream && faceOn) ? 3 : 2;   // không webcam hoặc đang ẩn mặt → chỉ có bản ghép + bản màn hình
   try {
     recorders.push(makeRecorder(buildCompositeStream(), 'comp'));
     recorders.push(makeRecorder(screenStream, 'screen'));
-    if (camStream) recorders.push(makeRecorder(camStream, 'cam'));
+    if (camStream && faceOn) recorders.push(makeRecorder(camStream, 'cam'));
   } catch (err) {
     toast('Chưa quay được: ' + (err && err.message ? err.message : 'trình duyệt không hỗ trợ ghi hình'));
     return;
@@ -1912,6 +2001,7 @@ function startRecording() {
   $('btnRecord').disabled = true;
   $('btnStop').disabled = false;
   setPrompPlaying(true);
+  syncPipUI();   // nút ⏹ trong cửa sổ nổi sáng lên theo trạng thái đang quay
   toast('Đang quay! Bấm “Dừng” khi xong.');
 }
 
@@ -1924,6 +2014,8 @@ function stopRecording() {
   setPrompPlaying(false);
   recorders.forEach(r => { try { if (r.state !== 'inactive') r.stop(); } catch (e) {} });
   if (audioCtx) { audioCtx.close().catch(() => {}); audioCtx = null; }
+  micGain = null;
+  syncPipUI();
   updateSrcStatus();
 }
 $('btnStop').addEventListener('click', stopRecording);
@@ -2204,8 +2296,77 @@ $('btnFsExit').addEventListener('click', () => {
   exitFocusMode();
 });
 
+/* ---------- 🪟 Cửa sổ nổi (Document Picture-in-Picture) ----------
+   Giải quyết cảnh "đang thao tác ở cửa sổ bài giảng thì không thấy
+   mặt mình đâu": cửa sổ riêng của Chrome/Edge LUÔN nằm trên cùng,
+   renderLoop chép canvas ghép vào đó mỗi khung → chị thấy màn hình +
+   mặt mình đúng như đang ghi, kèm 4 nút (⏹ Dừng quay · 🎤 Tiếng ·
+   📷 Mặt · ⏸/▶ chữ) dùng CHUNG state/handler với giao diện chính —
+   gạt ở đâu thì hai nơi cùng đổi. Khi quay theo 1 cửa sổ/tab, cửa sổ
+   nổi nằm NGOÀI vùng được quay nên không lọt vào video. Trình duyệt
+   không có API này (Firefox/Safari) → chỉ hiện toast, app chạy thường. */
+$('btnPipWin').addEventListener('click', async () => {
+  const dpip = window.documentPictureInPicture;
+  if (!dpip || !dpip.requestWindow) {
+    toast('Trình duyệt này chưa hỗ trợ cửa sổ nổi — dùng Chrome/Edge nhé.');
+    return;
+  }
+  if (pipWin) { try { pipWin.close(); } catch (e) {} return; }   // bấm lại = đóng cửa sổ nổi
+  let w;
+  try {
+    w = await dpip.requestWindow({ width: 400, height: 340 });
+  } catch (e) {
+    toast('Chưa mở được cửa sổ nổi: ' + (e && e.message ? e.message : 'lỗi không rõ'));
+    return;
+  }
+  pipWin = w;
+  const d = w.document;
+  d.title = 'HannahEdit V3 — Cửa sổ nổi';
+  const st = d.createElement('style');
+  st.textContent =
+    '*{box-sizing:border-box;margin:0;padding:0}' +
+    'body{background:#170b31;color:#f6f1ff;font-family:"Segoe UI",system-ui,sans-serif;padding:10px;display:flex;flex-direction:column;gap:10px}' +
+    'canvas{width:100%;border:1px solid rgba(245,197,66,.35);border-radius:10px;background:#0a0518}' +
+    '.row{display:flex;gap:6px;flex-wrap:wrap}' +
+    '.btn{appearance:none;border:1px solid rgba(245,197,66,.35);background:#3d1f70;color:#f6f1ff;font-size:13px;font-weight:600;padding:8px 10px;border-radius:999px;cursor:pointer}' +
+    '.btn:disabled{opacity:.45;cursor:not-allowed}' +
+    '.btn.danger{background:#5c1530;border-color:#ff5d73;color:#ffd7dd}' +
+    '.btn.tgl.on{background:linear-gradient(145deg,#f5c542,#d9a521);color:#2b1550;border-color:#f5c542}' +
+    '.btn.tgl.off{opacity:.5;filter:grayscale(.7)}' +
+    '.hint{font-size:12px;color:#c9bce8;line-height:1.45}';
+  d.head.appendChild(st);
+  d.body.innerHTML =
+    '<canvas id="pipMirror" width="480" height="270"></canvas>' +
+    '<div class="row">' +
+      '<button class="btn danger" id="btnFsStopP">⏹ Dừng quay</button>' +
+      '<button class="btn tgl" id="btnMicTglP"></button>' +
+      '<button class="btn tgl" id="btnFaceTglP"></button>' +
+      '<button class="btn" id="btnPrompP">▶ Chạy chữ</button>' +
+    '</div>' +
+    '<p class="hint">Cửa sổ này luôn nằm trên cùng — chị cứ thao tác ở cửa sổ bài giảng, mặt mình vẫn hiện ở đây. Quay theo cửa sổ/tab thì cửa sổ nổi không lọt vào video.</p>';
+  pipCanvasEl = d.getElementById('pipMirror');
+  pipCtx = pipCanvasEl.getContext('2d');
+  pipEls = {
+    btnMicTgl: d.getElementById('btnMicTglP'),
+    btnFaceTgl: d.getElementById('btnFaceTglP'),
+    btnFsStopP: d.getElementById('btnFsStopP'),
+    btnPrompP: d.getElementById('btnPrompP')
+  };
+  pipEls.btnFsStopP.addEventListener('click', stopRecording);
+  pipEls.btnMicTgl.addEventListener('click', toggleMic);
+  pipEls.btnFaceTgl.addEventListener('click', toggleFace);
+  pipEls.btnPrompP.addEventListener('click', togglePromp);
+  w.addEventListener('pagehide', () => {
+    // Cửa sổ nổi đóng → ngừng chép hình, dọn tham chiếu (renderLoop tự bỏ qua khi pipCtx = null).
+    pipWin = null; pipCanvasEl = null; pipCtx = null; pipEls = {};
+  });
+  syncToggleUI();
+  syncPipUI();
+});
+
 applyQuality();
 updateSrcStatus();
+syncToggleUI();
 </script>
 <script type="module">
 /* =====================================================================
