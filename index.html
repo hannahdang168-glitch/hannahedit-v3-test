@@ -120,6 +120,20 @@
   .trimbox .tfield label output{ color:var(--gold2); font-weight:700; }
   .trimbox input[type=number]{ width:100%; background:#241047; border:1px solid var(--line); border-radius:8px; color:var(--text); padding:8px; font-size:14px; margin-top:6px; }
   .trimlen{ font-size:13.5px; color:var(--gold2); font-weight:700; margin-top:8px; line-height:1.5; }
+  /* ===== Hướng dẫn sử dụng (cho người mới) ===== */
+  #guideCard{ margin:14px 24px 0; max-width:1672px; margin-left:auto; margin-right:auto; }
+  #guideCard ol{ margin:4px 0 2px 20px; font-size:13.5px; line-height:1.6; }
+  #guideCard ol li{ margin-top:4px; }
+  #guideCard ol li b{ color:var(--gold2); }
+  /* ===== Edit video theo tiếng nói (cắt khoảng lặng + đoạn lỗi) ===== */
+  .edbox canvas.wave{ width:100%; height:90px; display:block; background:#0a0518; border:1px solid var(--line); border-radius:10px; margin-top:8px; cursor:pointer; }
+  .seglist{ margin-top:8px; display:flex; flex-direction:column; gap:5px; max-height:320px; overflow-y:auto; }
+  .segrow{ display:flex; align-items:center; gap:8px; background:#241047; border:1px solid var(--line); border-radius:8px; padding:5px 8px; font-size:13px; }
+  .segrow .seglabel{ flex:1; cursor:pointer; line-height:1.4; }
+  .segrow.cut{ opacity:.6; }
+  .segrow .btn{ padding:4px 10px; font-size:12px; }
+  .segrow .keepbtn.on{ background:linear-gradient(145deg,#51e6a8,#2fbf82); color:#0c2b1d; border-color:#51e6a8; }
+  .segrow .keepbtn.off{ background:#5c1530; border-color:var(--danger); color:#ffd7dd; }
   html.focusmode body{ overflow:hidden; }
   #prompterHead .mini{ margin-left:6px; padding:3px 10px; font-size:11.5px; border-radius:999px; }
 </style>
@@ -144,7 +158,7 @@
   <div class="logo">H</div>
   <h1>HannahEdit V3 TEST — Quay Màn Hình Giảng Bài</h1>
   <div class="badge testbadge">⚠ BẢN TEST — CHƯA PHÁT HÀNH · MÁY TÍNH (Chrome / Edge)</div>
-  <span class="verstamp">V3 TEST · bản 07/12 01:03</span>
+  <span class="verstamp">V3 TEST · bản 07/12 01:17</span>
 </header>
 
 <div id="topbar">
@@ -184,6 +198,24 @@
 <div id="surfaceWarn"><span id="surfaceWarnText"></span><button class="x" id="surfaceWarnX" title="Ẩn cảnh báo này">✕</button></div>
 
 <div id="hiddenWarn"><span>⚠ App vừa bị khuất (chuyển tab/cửa sổ) trong lúc quay — đoạn đó khung ghép bị đứng hình vì trình duyệt cho app ngủ. Hãy để app ở cửa sổ Chrome riêng, luôn mở, rồi quay lại.</span><button class="x" id="hiddenWarnX" title="Ẩn cảnh báo này">✕</button></div>
+
+<details class="card" id="guideCard">
+  <summary>📖 Hướng dẫn sử dụng — cho người mới</summary>
+  <div class="body">
+    <ol>
+      <li><b>Xếp cửa sổ:</b> để app ở 1 cửa sổ Chrome RIÊNG, bài giảng mở ở cửa sổ khác — để chung tab là chuyển tab app sẽ ngủ, mất khung mặt.</li>
+      <li><b>Dán kịch bản</b> vào ô nhắc chữ ở panel bên phải.</li>
+      <li><b>Chọn màn hình:</b> bấm 🖥️ Chọn màn hình, chọn đúng cửa sổ/tab bài giảng (app tự ẩn lựa chọn “toàn bộ màn hình”).</li>
+      <li><b>Bật camera &amp; làm đẹp:</b> gạt 📷 Mặt của tôi, chỉnh làm đẹp vừa ý rồi lưu vào 1 ô “Kiểu trang điểm của tôi” — lần sau chỉ bấm Áp dụng.</li>
+      <li><b>Hai nút gạt:</b> 🎤 Tiếng của tôi = có thu tiếng mình không · 📷 Mặt của tôi = có hiện mặt ở góc nhỏ không. Đang quay gạt vẫn ăn ngay.</li>
+      <li><b>Cửa sổ nổi 🪟:</b> bấm để thấy mặt mình + nút Dừng/Tiếng/Mặt/Chữ ngay khi đang ở cửa sổ bài giảng.</li>
+      <li><b>Quay:</b> bấm ● Quay → giảng bài → ⏹ Dừng → xem lại ở mục Kết quả bên dưới.</li>
+      <li><b>Cắt:</b> “Cắt đầu/cuối” để bỏ thừa hai đầu; ✂ Edit video (ngay dưới) để cắt khoảng lặng + đoạn nói lỗi theo tiếng nói.</li>
+      <li><b>Tải file:</b> file là <b>.webm</b> — mở bằng Chrome/VLC, kéo thẳng vào CapCut/Premiere dựng tiếp được.</li>
+      <li><b>Bẫy hay gặp:</b> app bị khuất lúc quay → có banner đỏ (nên quay lại đoạn đó); quay TOÀN MÀN HÌNH thì chữ nhắc lọt vào video; phím <b>P</b> = dừng/chạy chữ — nút Chạy chữ/Dừng chữ có ở thanh trên, trên khung nhắc chữ và trong cửa sổ nổi.</li>
+    </ol>
+  </div>
+</details>
 
 <main>
   <section>
@@ -2131,6 +2163,7 @@ function buildTrimUI(container, player) {
     '</div>' +
     '<p class="status" id="trimProgress">Cắt theo thời gian thực, chờ bằng độ dài đoạn cắt.</p>';
   container.appendChild(box);
+  buildEditUI(container, player);
 
   const rS = box.querySelector('#rTrimStart'), rE = box.querySelector('#rTrimEnd');
   const nS = box.querySelector('#nTrimStart'), nE = box.querySelector('#nTrimEnd');
@@ -2260,6 +2293,365 @@ function trimComposite(start, end, box) {
       }, 200);
     });
   });
+}
+
+/* ---------- ✂ Edit video theo tiếng nói: cắt khoảng lặng + đoạn lỗi ----------
+   Phân tích ĐỘ LỚN tiếng (RMS, cửa sổ 50ms) của bản ghép bằng Web Audio API
+   → danh sách đoạn GIỌNG / LẶNG để gạt Giữ/Cắt từng đoạn, cộng thêm đoạn
+   CẮT TAY theo vị trí đang xem. "Xem thử" = phát player gốc nhưng tự nhảy
+   qua đoạn cắt. "Xuất bản đã cắt" = ghi lại theo THỜI GIAN THỰC chỉ các
+   đoạn GIỮ nối tiếp nhau (cùng cơ chế canvas + AudioContext như cắt
+   đầu/cuối; lúc nhảy qua đoạn cắt thì tạm dừng cả máy ghi lẫn video gốc
+   cho mối nối sạch). KHÔNG nhận diện lời nói — chỉ dựa trên độ lớn tiếng. */
+let edSegs = [], edEnvelope = null, edAudioDur = 0, editing = false, edPreviewTimer = null;
+
+function edFmt(t) {
+  t = Math.max(0, Math.round(t || 0));
+  return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0');
+}
+function edThreshold(box) { return (+box.querySelector('#rEdSens').value) * 0.0025; }
+function edMinSil(box) { return +box.querySelector('#rEdMinSil').value; }
+
+/* Gộp các đoạn kề nhau cùng loại + cùng trạng thái giữ (giữ thứ tự, không chồng lấn). */
+function edMerge(segs) {
+  const out = [];
+  segs.slice().sort((a, b) => a.start - b.start).forEach(sg => {
+    if (!(sg.end > sg.start)) return;
+    const last = out[out.length - 1];
+    if (last && sg.start <= last.end + 0.001 && sg.kind === last.kind && sg.keep === last.keep && !!sg.manual === !!last.manual) {
+      last.end = Math.max(last.end, sg.end);
+    } else {
+      out.push({ start: sg.start, end: sg.end, kind: sg.kind, keep: sg.keep, manual: !!sg.manual, orig: sg.orig || sg.kind });
+    }
+  });
+  return out;
+}
+
+/* Chèn 1 đoạn cắt tay [s, e]: tách các đoạn hiện có tại biên, phần bị phủ
+   thành kind 'cut' (giữ lại orig để bỏ đánh dấu thì khôi phục loại cũ). */
+function edAddCut(s, e) {
+  if (!(e > s)) return false;
+  const out = [];
+  edSegs.forEach(sg => {
+    if (e <= sg.start || s >= sg.end) { out.push(sg); return; }
+    if (sg.start < s) out.push({ start: sg.start, end: s, kind: sg.kind, keep: sg.keep, manual: sg.manual, orig: sg.orig });
+    out.push({ start: Math.max(s, sg.start), end: Math.min(e, sg.end), kind: 'cut', keep: false, manual: true, orig: sg.manual ? sg.orig : sg.kind });
+    if (sg.end > e) out.push({ start: e, end: sg.end, kind: sg.kind, keep: sg.keep, manual: sg.manual, orig: sg.orig });
+  });
+  edSegs = edMerge(out);
+  return true;
+}
+
+/* Từ envelope RMS → đoạn giọng/lặng: lặng ngắn hơn mức tối thiểu tính là
+   giọng (nghỉ giữa câu); lặng đạt mức tối thiểu mặc định CẮT, giọng GIỮ. */
+function edBuildSegments(threshold, minSil) {
+  const win = 0.05, n = edEnvelope.length, dur = edAudioDur, raw = [];
+  let cur = null;
+  for (let i = 0; i < n; i++) {
+    const t0 = i * win, t1 = Math.min(dur, (i + 1) * win);
+    const kind = edEnvelope[i] >= threshold ? 'speech' : 'silence';
+    if (cur && cur.kind === kind) cur.end = t1;
+    else { cur = { start: t0, end: t1, kind: kind }; raw.push(cur); }
+  }
+  raw.forEach(sg => { if (sg.kind === 'silence' && (sg.end - sg.start) < minSil) sg.kind = 'speech'; });
+  return edMerge(raw.map(sg => ({ start: sg.start, end: sg.end, kind: sg.kind, keep: sg.kind === 'speech', manual: false, orig: sg.kind })));
+}
+
+function edDrawWave(box) {
+  const canvas = box.querySelector('#edWave');
+  const c = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height;
+  c.fillStyle = '#0a0518'; c.fillRect(0, 0, W, H);
+  if (!edEnvelope || !edEnvelope.length) return;
+  let max = 0.0001;
+  edEnvelope.forEach(v => { if (v > max) max = v; });
+  const n = edEnvelope.length;
+  c.fillStyle = '#7a5fd0';
+  for (let x = 0; x < W; x++) {
+    const i0 = Math.floor(x / W * n), i1 = Math.max(i0 + 1, Math.floor((x + 1) / W * n));
+    let peak = 0;
+    for (let i = i0; i < i1 && i < n; i++) if (edEnvelope[i] > peak) peak = edEnvelope[i];
+    const h = Math.max(1, peak / max * (H - 10));
+    c.fillRect(x, (H - h) / 2, 1, h);
+  }
+  // Đường ngưỡng ngang: dưới vạch vàng = coi là lặng.
+  const thr = edThreshold(box);
+  const yOff = (thr / max) * (H - 10) / 2;
+  c.strokeStyle = '#f5c542'; c.lineWidth = 1;
+  c.beginPath(); c.moveTo(0, H / 2 - yOff); c.lineTo(W, H / 2 - yOff);
+  c.moveTo(0, H / 2 + yOff); c.lineTo(W, H / 2 + yOff); c.stroke();
+}
+
+function edRenderSegs(box, player) {
+  const list = box.querySelector('#edSegList');
+  list.innerHTML = '';
+  const keeps = edSegs.filter(sg => sg.keep);
+  const keepTime = keeps.reduce((a, sg) => a + (sg.end - sg.start), 0);
+  box.querySelector('#edKeepLine').textContent = edSegs.length
+    ? ('Bản đã edit sẽ dài khoảng ' + edFmt(keepTime) + ' · giữ ' + keeps.length + '/' + edSegs.length + ' đoạn.')
+    : 'Chưa có danh sách đoạn — bấm “Phân tích tiếng” hoặc đánh dấu cắt tay.';
+  edSegs.forEach(sg => {
+    const row = document.createElement('div');
+    row.className = 'segrow' + (sg.keep ? '' : ' cut');
+    const lab = document.createElement('span');
+    lab.className = 'seglabel';
+    const icon = sg.kind === 'speech' ? '🗣 Giọng' : (sg.kind === 'silence' ? '🔇 Lặng' : '✂ Cắt tay');
+    lab.textContent = icon + ' ' + edFmt(sg.start) + '–' + edFmt(sg.end) + (sg.kind === 'silence' ? ' (' + r2(sg.end - sg.start) + 's)' : '');
+    lab.title = 'Bấm để xem từ đoạn này';
+    lab.addEventListener('click', () => { player.currentTime = sg.start; player.play().catch(() => {}); });
+    const kb = document.createElement('button');
+    kb.className = 'btn keepbtn ' + (sg.keep ? 'on' : 'off');
+    kb.textContent = sg.keep ? '✓ Giữ' : '✂ Cắt';
+    kb.addEventListener('click', () => { sg.keep = !sg.keep; edRenderSegs(box, player); });
+    row.appendChild(lab); row.appendChild(kb);
+    if (sg.manual) {
+      const del = document.createElement('button');
+      del.className = 'btn'; del.textContent = '🗑'; del.title = 'Bỏ đánh dấu cắt này';
+      del.addEventListener('click', () => {
+        sg.kind = sg.orig || 'speech'; sg.keep = true; sg.manual = false;
+        edSegs = edMerge(edSegs);
+        edRenderSegs(box, player);
+      });
+      row.appendChild(del);
+    }
+    list.appendChild(row);
+  });
+}
+
+/* Giải mã tiếng của bản ghép (WebM/Opus — Chrome decodeAudioData đọc được)
+   → envelope RMS 50ms → đoạn giọng/lặng. Không có tiếng thì báo rõ và vẫn
+   để cắt tay. */
+async function edAnalyze(box, player) {
+  const status = box.querySelector('#edAnaStatus');
+  if (!compBlob) { toast('Chưa có video ghép.'); return; }
+  status.textContent = 'Đang phân tích tiếng… (video dài thì chờ thêm một chút)';
+  try {
+    const buf = await compBlob.arrayBuffer();
+    const AC = window.AudioContext || window.webkitAudioContext;
+    const actx = new AC();
+    let audio = null;
+    try { audio = await actx.decodeAudioData(buf); }
+    finally { actx.close().catch(() => {}); }
+    if (!audio || audio.numberOfChannels < 1 || !(audio.duration > 0) || audio.length < 1) throw new Error('no-audio');
+    edAudioDur = audio.duration;
+    const winSize = Math.max(1, Math.floor(audio.sampleRate * 0.05));
+    const nWin = Math.ceil(audio.length / winSize);
+    const env = new Float32Array(nWin);
+    const chans = [];
+    for (let ch = 0; ch < audio.numberOfChannels; ch++) chans.push(audio.getChannelData(ch));
+    for (let w = 0; w < nWin; w++) {
+      const off = w * winSize, lim = Math.min(audio.length, off + winSize);
+      let sum = 0, cnt = 0;
+      for (let i = off; i < lim; i += 4) {   // lấy mẫu thưa cho nhanh — đủ mượt ở cửa sổ 50ms
+        let m = 0;
+        for (let ch = 0; ch < chans.length; ch++) { const vv = Math.abs(chans[ch][i]); if (vv > m) m = vv; }
+        sum += m * m; cnt++;
+      }
+      env[w] = cnt ? Math.sqrt(sum / cnt) : 0;
+    }
+    edEnvelope = env;
+    edSegs = edBuildSegments(edThreshold(box), edMinSil(box));
+    status.textContent = 'Đã phân tích xong ✓ ' + edSegs.length + ' đoạn — khoảng lặng dài đang để CẮT sẵn; đoạn nào muốn giữ thì gạt lại thành ✓ Giữ.';
+    edDrawWave(box);
+    edRenderSegs(box, player);
+  } catch (err) {
+    edEnvelope = null; edSegs = [];
+    status.textContent = 'Video này không có tiếng (hoặc không đọc được tiếng) — chỉ cắt tay được: dùng 2 nút “Đánh dấu cắt” bên dưới.';
+    edDrawWave(box);
+    edRenderSegs(box, player);
+    toast('Không phân tích được tiếng — vẫn cắt tay được.');
+  }
+}
+
+function edStopPreview(box) {
+  if (edPreviewTimer) { clearInterval(edPreviewTimer); edPreviewTimer = null; }
+  if (box) box.querySelector('#btnEdPreview').textContent = '▶ Xem thử bản đã cắt';
+}
+/* Xem thử: phát player gốc, tự nhảy qua mọi đoạn đang để CẮT. */
+function edPreview(box, player) {
+  if (edPreviewTimer) { edStopPreview(box); try { player.pause(); } catch (e) {} return; }
+  const keeps = edSegs.filter(sg => sg.keep);
+  if (!keeps.length) { toast('Chưa có đoạn nào được giữ.'); return; }
+  box.querySelector('#btnEdPreview').textContent = '⏸ Dừng xem thử';
+  player.currentTime = keeps[0].start;
+  player.play().catch(() => {});
+  edPreviewTimer = setInterval(() => {
+    const t = player.currentTime;
+    const inKeep = keeps.some(sg => t >= sg.start - 0.02 && t < sg.end);
+    if (!inKeep) {
+      const next = keeps.find(sg => sg.start > t);
+      if (next) player.currentTime = next.start + 0.001;
+      else { try { player.pause(); } catch (e) {} edStopPreview(box); }
+    }
+  }, 120);
+}
+
+/* Xuất bản đã edit: ghi lại theo thời gian thực CHỈ các đoạn giữ, nối tiếp
+   nhau. Nhảy qua đoạn cắt: pause video gốc + pause máy ghi → seek → resume. */
+function editComposite(keeps, box) {
+  if (editing || trimming) { toast('Đang có một lần cắt/xuất đang chạy, chị chờ một chút…'); return; }
+  editing = true;
+  const btn = box.querySelector('#btnEdExport');
+  const prog = box.querySelector('#edProgress');
+  btn.disabled = true;
+  const totalKeep = keeps.reduce((a, sg) => a + (sg.end - sg.start), 0);
+  const srcUrl = URL.createObjectURL(compBlob);
+  const v = document.createElement('video');
+  v.src = srcUrl; v.preload = 'auto'; v.playsInline = true;
+  let actx = null, rec = null, drawId = null, chunks = [], finished = false, segIdx = 0, doneKeep = 0, tick = null;
+
+  function cleanup() {
+    if (drawId) cancelAnimationFrame(drawId);
+    if (tick) clearInterval(tick);
+    if (actx) actx.close().catch(() => {});
+    URL.revokeObjectURL(srcUrl);
+    editing = false; btn.disabled = false;
+  }
+  function fail(msg) { if (finished) return; finished = true; cleanup(); prog.textContent = 'Xuất chưa thành công: ' + msg; toast('Xuất chưa thành công: ' + msg); }
+
+  v.addEventListener('error', () => fail('không mở được video gốc.'));
+  v.addEventListener('loadedmetadata', () => {
+    const W = v.videoWidth || CW, H = v.videoHeight || CH;
+    const cvs = document.createElement('canvas'); cvs.width = W; cvs.height = H;
+    const cx2 = cvs.getContext('2d');
+    try {
+      actx = new (window.AudioContext || window.webkitAudioContext)();
+      if (actx.resume) actx.resume().catch(() => {});
+      const dest = actx.createMediaStreamDestination();
+      const srcNode = actx.createMediaElementSource(v);
+      srcNode.connect(dest);
+      const tracks = cvs.captureStream(30).getVideoTracks().concat(dest.stream.getAudioTracks());
+      rec = new MediaRecorder(new MediaStream(tracks), { mimeType: pickMime(), videoBitsPerSecond: bpsForHeight(H), audioBitsPerSecond: 128000 });
+    } catch (err) { fail(err && err.message ? err.message : 'trình duyệt không hỗ trợ ghi lại'); return; }
+    rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+    rec.onstop = () => {
+      if (finished) return; finished = true;
+      const blob = new Blob(chunks, { type: rec.mimeType || 'video/webm' });
+      cleanup();
+      prog.textContent = 'Đã xuất xong ✓ Đang đo lại thời lượng bản mới…';
+      measureDuration(blob).then(measured => {
+        const made = makeResultItem('🎬 Video ghép — BẢN ĐÃ EDIT (' + edFmt(totalKeep) + ')', blob,
+          'hannahedit-v3test-ghep-daedit-' + compFileTs + '.webm');
+        const len = document.createElement('p');
+        len.className = 'trimlen';
+        len.textContent = 'Độ dài mong đợi: ' + r2(totalKeep) + ' giây · Bản đã edit đo được: ' + (measured > 0 ? r2(measured) + ' giây' : 'không đọc được');
+        made.div.appendChild(len);
+        $('trimmedList').appendChild(made.div);
+        prog.textContent = 'Đã xuất xong ✓ Bản đã edit nằm ở cuối mục kết quả.';
+        toast('Đã tạo bản đã edit ✓');
+      });
+    };
+    const draw = () => { cx2.drawImage(v, 0, 0, W, H); drawId = requestAnimationFrame(draw); };
+    draw();
+    function playSeg(i) {
+      segIdx = i;
+      v.currentTime = keeps[i].start;
+      v.addEventListener('seeked', function onSeek() {
+        v.removeEventListener('seeked', onSeek);
+        if (finished) return;
+        if (i === 0) rec.start(250);
+        else { try { rec.resume(); } catch (e) {} }
+        v.play().catch(() => fail('không phát được video gốc.'));
+      });
+    }
+    tick = setInterval(() => {
+      if (finished) return;
+      const seg = keeps[segIdx];
+      const inSeg = Math.max(0, Math.min(seg.end - seg.start, v.currentTime - seg.start));
+      const pct = totalKeep > 0 ? Math.min(100, Math.round((doneKeep + inSeg) / totalKeep * 100)) : 100;
+      prog.textContent = 'Đang xuất bản đã edit… ' + pct + '% (thời gian thực — chỉ ghi phần được giữ)';
+      if (v.currentTime >= seg.end - 0.02 || v.ended) {
+        doneKeep += (seg.end - seg.start);
+        if (segIdx + 1 < keeps.length) {
+          try { v.pause(); } catch (e) {}
+          try { rec.pause(); } catch (e) {}
+          playSeg(segIdx + 1);
+        } else {
+          try { v.pause(); } catch (e) {}
+          if (rec && rec.state !== 'inactive') rec.stop();
+        }
+      }
+    }, 150);
+    playSeg(0);
+  });
+}
+
+function buildEditUI(container, player) {
+  const box = document.createElement('div');
+  box.className = 'trimbox edbox';
+  box.innerHTML =
+    '<h3 style="font-size:14.5px; color:var(--gold2);">✂ Edit video — cắt khoảng lặng &amp; đoạn lỗi theo tiếng nói</h3>' +
+    '<p class="status" style="margin-top:4px;">App nghe <b>độ lớn tiếng</b> để tự tìm khoảng lặng cho chị gạt bỏ — không nhận diện lời nói. Xuất bản edit chạy theo thời gian thực, chỉ ghi phần được giữ.</p>' +
+    '<div class="row" style="margin-top:8px;"><button class="btn small gold" id="btnAnalyze">🔊 Phân tích tiếng</button></div>' +
+    '<p class="status" id="edAnaStatus">Chưa phân tích — bấm “Phân tích tiếng” để app tự tìm khoảng lặng.</p>' +
+    '<canvas class="wave" id="edWave" width="900" height="90"></canvas>' +
+    '<div class="trow">' +
+      '<div class="tfield"><label>Độ nhạy lặng <output id="oEdSens">0.02</output></label>' +
+        '<input type="range" id="rEdSens" min="1" max="60" step="1" value="8"></div>' +
+      '<div class="tfield"><label>Lặng tối thiểu <output id="oEdMinSil">0.6s</output></label>' +
+        '<input type="range" id="rEdMinSil" min="0.2" max="3" step="0.1" value="0.6"></div>' +
+    '</div>' +
+    '<p class="status">Đổi 2 thanh trượt rồi bấm “Phân tích tiếng” lại — danh sách đoạn làm mới, các lựa chọn Giữ/Cắt đặt lại từ đầu. Bấm vào sóng âm hoặc tên đoạn để xem từ chỗ đó.</p>' +
+    '<div class="row" style="margin-top:8px;">' +
+      '<button class="btn small" id="btnMarkIn">✂ Đánh dấu cắt từ đây</button>' +
+      '<button class="btn small" id="btnMarkOut">Tới đây ✂</button>' +
+      '<button class="btn small" id="btnEdPreview">▶ Xem thử bản đã cắt</button>' +
+      '<button class="btn small gold" id="btnEdExport">⬇ Xuất bản đã cắt (.webm)</button>' +
+    '</div>' +
+    '<p class="status" id="edMarkLine">Cắt tay: phát video tới chỗ bắt đầu lỗi → “Đánh dấu cắt từ đây” → phát tới chỗ hết lỗi → “Tới đây ✂”.</p>' +
+    '<p class="trimlen" id="edKeepLine">Chưa có danh sách đoạn.</p>' +
+    '<div class="seglist" id="edSegList"></div>' +
+    '<p class="status" id="edProgress"></p>';
+  container.appendChild(box);
+
+  const rSens = box.querySelector('#rEdSens'), rMin = box.querySelector('#rEdMinSil');
+  rSens.addEventListener('input', () => {
+    box.querySelector('#oEdSens').textContent = r2(edThreshold(box));
+    if (edEnvelope) edDrawWave(box);   // vạch ngưỡng di chuyển theo tay kéo
+  });
+  rMin.addEventListener('input', () => { box.querySelector('#oEdMinSil').textContent = r2(+rMin.value) + 's'; });
+  box.querySelector('#btnAnalyze').addEventListener('click', () => { edStopPreview(box); edAnalyze(box, player); });
+
+  const wave = box.querySelector('#edWave');
+  wave.addEventListener('click', e => {
+    const dur = edAudioDur || compDuration || player.duration || 0;
+    if (!(dur > 0)) return;
+    const rect = wave.getBoundingClientRect();
+    player.currentTime = Math.min(dur - 0.05, Math.max(0, (e.clientX - rect.left) / rect.width * dur));
+    player.play().catch(() => {});
+  });
+
+  let markIn = -1;
+  box.querySelector('#btnMarkIn').addEventListener('click', () => {
+    markIn = player.currentTime || 0;
+    box.querySelector('#edMarkLine').textContent = 'Đã đánh dấu cắt từ ' + edFmt(markIn) + ' — phát tiếp tới chỗ hết lỗi rồi bấm “Tới đây ✂”.';
+  });
+  box.querySelector('#btnMarkOut').addEventListener('click', () => {
+    const t = player.currentTime || 0;
+    if (markIn < 0) { toast('Bấm “Đánh dấu cắt từ đây” trước đã.'); return; }
+    if (!(t > markIn)) { toast('Điểm “tới đây” phải nằm sau điểm bắt đầu cắt.'); return; }
+    if (!edSegs.length) {
+      const dur = edAudioDur || compDuration || player.duration || 0;
+      if (!(dur > 0)) { toast('Chưa biết độ dài video — cho video chạy một chút rồi thử lại.'); return; }
+      edSegs = [{ start: 0, end: dur, kind: 'speech', keep: true, manual: false, orig: 'speech' }];
+    }
+    if (edAddCut(markIn, t)) {
+      box.querySelector('#edMarkLine').textContent = 'Đã thêm đoạn cắt tay ' + edFmt(markIn) + '–' + edFmt(t) + ' ✓ (gạt ✓ Giữ hoặc 🗑 nếu đổi ý)';
+      markIn = -1;
+      edRenderSegs(box, player);
+    }
+  });
+  box.querySelector('#btnEdPreview').addEventListener('click', () => edPreview(box, player));
+  box.querySelector('#btnEdExport').addEventListener('click', () => {
+    const keeps = edSegs.filter(sg => sg.keep).map(sg => ({ start: sg.start, end: sg.end }));
+    if (!keeps.length) { toast('Chưa có đoạn nào được giữ để xuất.'); return; }
+    if (!compBlob) { toast('Chưa có video ghép.'); return; }
+    edStopPreview(box);
+    try { player.pause(); } catch (e) {}
+    editComposite(edMerge(keeps), box);
+  });
+  player.addEventListener('ended', () => edStopPreview(box));
+  edRenderSegs(box, player);
 }
 
 /* ---------- Chế độ trình bày toàn màn hình ----------
