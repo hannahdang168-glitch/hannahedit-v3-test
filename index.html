@@ -68,6 +68,10 @@
   .toggle{ display:flex; align-items:center; gap:9px; font-size:14px; margin-top:9px; cursor:pointer; }
   .toggle input{ width:18px; height:18px; accent-color:var(--gold); cursor:pointer; }
   select{ background:#1c0d3a; color:var(--text); border:1px solid var(--line); border-radius:8px; padding:8px; font-size:14px; width:100%; }
+  .slot-row{ display:flex; gap:6px; align-items:center; margin-top:8px; flex-wrap:wrap; }
+  .slot-row input[type=text]{ flex:1 1 110px; min-width:90px; background:#1c0d3a; color:var(--text); border:1px solid var(--line); border-radius:8px; padding:7px 9px; font-size:13px; font-family:inherit; }
+  .slot-row .slot-info{ flex-basis:100%; font-size:12px; color:var(--muted); }
+  .btn:disabled{ opacity:.45; cursor:not-allowed; }
   #results{ display:none; margin-top:14px; }
   .result-item{ background:#1c0d3a; border:1px solid var(--line); border-radius:12px; padding:12px; margin-top:10px; }
   .result-item h3{ font-size:15px; color:var(--gold2); margin-bottom:6px; }
@@ -132,7 +136,7 @@
   <div class="logo">H</div>
   <h1>HannahEdit V3 TEST — Quay Màn Hình Giảng Bài</h1>
   <div class="badge testbadge">⚠ BẢN TEST — CHƯA PHÁT HÀNH · MÁY TÍNH (Chrome / Edge)</div>
-  <span class="verstamp">V3 TEST · bản 07/12 00:43</span>
+  <span class="verstamp">V3 TEST · bản 07/12 00:50</span>
 </header>
 
 <div id="topbar">
@@ -276,6 +280,10 @@
           <input type="range" id="rBright" min="-20" max="40" value="8">
         </div>
         <label class="toggle"><input type="checkbox" id="chkDeYellow" checked> Khử ám vàng</label>
+        <div style="margin-top:12px; border-top:1px solid var(--line); padding-top:10px;">
+          <p class="status" style="margin-top:0;"><b>💾 Kiểu trang điểm của tôi</b> — chỉnh ưng ý rồi lưu vào 1 trong 3 ô; lần sau mở app chỉ cần bấm Áp dụng.</p>
+          <div id="beautySlots"></div>
+        </div>
         <div class="row" style="margin-top:10px;">
           <button class="btn small" id="btnHoldRaw">👁 Giữ để so Trước/Sau</button>
           <button class="btn small" id="btnBigFace">🔍 Xem khung mặt lớn</button>
@@ -1450,6 +1458,101 @@ $('rBright').addEventListener('input', e => {
   $('oBright').textContent = (recBright >= 0 ? '+' : '') + recBright;
 });
 $('chkDeYellow').addEventListener('change', e => { deyellowOn = e.target.checked; });
+
+/* ---------- Kiểu trang điểm của tôi: 3 ô lưu + tự nhớ lần dùng gần nhất ----------
+   Lưu ở localStorage của chính trình duyệt/máy này (không gửi đi đâu).
+   Một ô lưu TRỌN trạng thái làm đẹp: bật/tắt làm đẹp, mức nền (preset),
+   5 thanh trượt (mịn da · độ nét · đầy má · màu môi · sáng mắt), độ sáng
+   và khử ám vàng — bấm Áp dụng là mọi thanh trượt + số hiển thị nhảy về
+   đúng như lúc lưu. */
+const LS_SLOTS_KEY = 'hannahedit-v3-beauty-slots';
+const LS_LAST_KEY = 'hannahedit-v3-beauty-last';
+function lsGetJSON(k) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : null; } catch (e) { return null; } }
+function lsSetJSON(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* chế độ riêng tư: bỏ qua, app vẫn chạy */ } }
+function captureBeautyState() {
+  return { on: beautyOn, preset: activePreset,
+    user: { smooth: beautyUser.smooth, sharp: beautyUser.sharp, cheek: beautyUser.cheek, lip: beautyUser.lip, eye: beautyUser.eye },
+    bright: recBright, dy: deyellowOn };
+}
+function applyBeautyStateFull(s) {
+  if (!s || !s.user) return;
+  beautyOn = s.on !== false; $('chkBeauty').checked = beautyOn;
+  activePreset = s.preset === 'glamour' ? 'glamour' : 'natural';
+  ['smooth', 'sharp', 'cheek', 'lip', 'eye'].forEach(k => { if (typeof s.user[k] === 'number') beautyUser[k] = s.user[k]; });
+  if (typeof s.bright === 'number') recBright = s.bright;
+  deyellowOn = !!s.dy; $('chkDeYellow').checked = deyellowOn;
+  setSliderVal('rSmooth', 'oSmooth', beautyUser.smooth);
+  setSliderVal('rSharp', 'oSharp', beautyUser.sharp);
+  setSliderVal('rCheek', 'oCheek', beautyUser.cheek);
+  setSliderVal('rLip', 'oLip', beautyUser.lip);
+  setSliderVal('rEye', 'oEye', beautyUser.eye);
+  setSliderVal('rBright', 'oBright', recBright, v => (v >= 0 ? '+' : '') + v);
+}
+/* Tự nhớ trạng thái gần nhất (debounce) — mở lại app là gặp đúng như lúc rời đi. */
+let beautyLastTimer = null;
+function rememberBeautyLast() {
+  clearTimeout(beautyLastTimer);
+  beautyLastTimer = setTimeout(() => lsSetJSON(LS_LAST_KEY, captureBeautyState()), 300);
+}
+['rSmooth', 'rSharp', 'rCheek', 'rLip', 'rEye', 'rBright'].forEach(id => { const el = $(id); if (el) el.addEventListener('input', rememberBeautyLast); });
+['chkBeauty', 'chkDeYellow'].forEach(id => { const el = $(id); if (el) el.addEventListener('change', rememberBeautyLast); });
+$('btnNatural').addEventListener('click', rememberBeautyLast);
+$('btnGlamour').addEventListener('click', rememberBeautyLast);
+/* 3 ô lưu kiểu trang điểm riêng */
+let beautySlots = lsGetJSON(LS_SLOTS_KEY);
+if (!Array.isArray(beautySlots)) beautySlots = [null, null, null];
+beautySlots = beautySlots.slice(0, 3); while (beautySlots.length < 3) beautySlots.push(null);
+const slotNames = beautySlots.map((s, i) => (s && s.name) ? s.name : ('Kiểu ' + (i + 1)));
+function slotSummary(st) {
+  const u = st.user;
+  return 'Mịn ' + u.smooth + ' · Nét ' + u.sharp + ' · Má ' + u.cheek + ' · Môi ' + u.lip + ' · Mắt ' + u.eye + ' · Sáng ' + (st.bright >= 0 ? '+' : '') + st.bright + (st.dy ? ' · Khử ám vàng' : '');
+}
+function renderBeautySlots() {
+  const wrap = $('beautySlots'); if (!wrap) return;
+  wrap.innerHTML = '';
+  beautySlots.forEach((slot, i) => {
+    const row = document.createElement('div'); row.className = 'slot-row';
+    const name = document.createElement('input');
+    name.type = 'text'; name.maxLength = 30; name.value = slotNames[i];
+    name.setAttribute('aria-label', 'Tên kiểu ' + (i + 1));
+    name.addEventListener('change', () => {
+      slotNames[i] = name.value.trim() || ('Kiểu ' + (i + 1));
+      name.value = slotNames[i];
+      if (beautySlots[i]) { beautySlots[i].name = slotNames[i]; lsSetJSON(LS_SLOTS_KEY, beautySlots); }
+    });
+    const bApply = document.createElement('button');
+    bApply.className = 'btn small gold'; bApply.textContent = 'Áp dụng';
+    bApply.disabled = !slot;
+    bApply.addEventListener('click', () => applyBeautySlot(i));
+    const bSave = document.createElement('button');
+    bSave.className = 'btn small'; bSave.textContent = 'Lưu kiểu này';
+    bSave.addEventListener('click', () => saveBeautySlot(i));
+    const info = document.createElement('span');
+    info.className = 'slot-info';
+    info.textContent = slot ? slotSummary(slot.state) : '— trống —';
+    row.appendChild(name); row.appendChild(bApply); row.appendChild(bSave); row.appendChild(info);
+    wrap.appendChild(row);
+  });
+}
+function saveBeautySlot(i) {
+  const wasFilled = !!beautySlots[i];
+  beautySlots[i] = { name: slotNames[i], state: captureBeautyState() };
+  lsSetJSON(LS_SLOTS_KEY, beautySlots);
+  renderBeautySlots();
+  toast((wasFilled ? 'Đã ghi đè kiểu "' : 'Đã lưu vào "') + slotNames[i] + '" ✓');
+}
+function applyBeautySlot(i) {
+  const slot = beautySlots[i]; if (!slot) return;
+  applyBeautyStateFull(slot.state);
+  rememberBeautyLast();
+  toast('Đã áp dụng kiểu "' + slot.name + '" ✓');
+}
+renderBeautySlots();
+/* Mở app: khôi phục trạng thái làm đẹp của lần dùng gần nhất (nếu có). */
+(function restoreLastBeauty() {
+  const last = lsGetJSON(LS_LAST_KEY);
+  if (last && last.user) applyBeautyStateFull(last);
+})();
 $('selShape').addEventListener('change', e => { pipShape = e.target.value; });
 $('selCorner').addEventListener('change', e => { pipCorner = e.target.value; snapPipToCorner(); });
 $('rPip').addEventListener('input', e => { pipSizePct = +e.target.value; $('oPip').textContent = pipSizePct + '%'; });
