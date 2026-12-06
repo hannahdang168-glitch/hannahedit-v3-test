@@ -23,7 +23,6 @@
   #topbar select{ width:auto; max-width:132px; }
   #topbar .qlabel{ font-size:13px; color:var(--muted); display:flex; align-items:center; gap:6px; }
   #btnRecord{ font-size:17px; padding:12px 26px; border-radius:12px; }
-  #timer{ font-size:26px; font-weight:800; color:var(--gold2); letter-spacing:2px; font-variant-numeric:tabular-nums; min-width:86px; text-align:center; }
   #srcStatus{ font-size:13px; color:var(--muted); margin-left:auto; line-height:1.45; }
   #srcStatus .ok{ color:var(--ok); font-weight:700; }
   #srcStatus .no{ color:#ffb3c0; }
@@ -133,7 +132,7 @@
   <div class="logo">H</div>
   <h1>HannahEdit V3 TEST — Quay Màn Hình Giảng Bài</h1>
   <div class="badge testbadge">⚠ BẢN TEST — CHƯA PHÁT HÀNH · MÁY TÍNH (Chrome / Edge)</div>
-  <span class="verstamp">V3 TEST · bản 05/12 12:58</span>
+  <span class="verstamp">V3 TEST · bản 07/12 00:41</span>
 </header>
 
 <div id="topbar">
@@ -151,7 +150,6 @@
   <button class="btn danger" id="btnStop" disabled>⏹ Dừng</button>
   <button class="btn" id="btnTopPromp" title="Dừng / chạy tiếp chữ nhắc (phím P)">▶ Chạy chữ</button>
   <button class="btn" id="btnFullscreen" title="Trình bày toàn màn hình — ẩn hết thanh công cụ">⛶ Toàn màn hình</button>
-  <div id="timer">00:00</div>
   <p id="srcStatus">Màn hình: <span class="no">chưa chọn</span> · Camera: <span class="no">chưa bật</span></p>
 </div>
 
@@ -176,7 +174,7 @@
         <div id="prompterHead"><span class="dot"></span> NHẮC CHỮ — chỉ chị thấy, không vào video <span style="margin-left:auto; font-weight:400; color:var(--muted);">(kéo để di chuyển)</span><button class="btn mini" id="btnPrompMini" title="Dừng / chạy tiếp chữ nhắc (phím P)">▶ Chạy chữ</button></div>
         <div id="prompterText"><span class="hint">Dán kịch bản ở panel bên phải, bấm ▶ Chạy chữ.</span></div>
       </div>
-      <div id="recBadge"><span class="blink"></span> ĐANG QUAY&nbsp;<span id="recBadgeTime">00:00</span></div>
+      <div id="recBadge"><span class="blink"></span> ĐANG QUAY</div>
       <div id="fsControls">
         <button class="btn gold" id="btnFsPromp" title="Dừng / chạy tiếp chữ nhắc (phím P)">⏸ Dừng chữ</button>
         <button class="btn danger" id="btnFsStop" style="display:none;">⏹ Dừng quay</button>
@@ -369,10 +367,6 @@ function toast(msg, ms) {
   const t = $('toast'); t.textContent = msg; t.classList.add('show');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => t.classList.remove('show'), ms || 4200);
-}
-function fmtTime(sec) {
-  const m = Math.floor(sec / 60), s = Math.floor(sec % 60);
-  return String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
 }
 function r2(n) { return Math.round(n * 100) / 100; }
 function roundRectPath(c, x, y, w, h, r) {
@@ -1639,7 +1633,7 @@ $('btnHarnessPng').addEventListener('click', () => {
 });
 
 /* ---------- Quay 3 luồng cùng lúc ---------- */
-let recorders = [], recResults = {}, timerInt = null, recStartAt = 0, expectedRecs = 3;
+let recorders = [], recResults = {}, expectedRecs = 3;
 
 function pickMime() {
   const opts = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8,opus', 'video/webm'];
@@ -1740,24 +1734,16 @@ function startRecording() {
   }
   recording = true;
   $('btnFsStop').style.display = '';
-  recStartAt = Date.now();
-  $('timer').textContent = '00:00';
   $('recBadge').style.display = 'flex';
   $('btnRecord').disabled = true;
   $('btnStop').disabled = false;
   setPrompPlaying(true);
-  timerInt = setInterval(() => {
-    const t = fmtTime((Date.now() - recStartAt) / 1000);
-    $('timer').textContent = t;
-    $('recBadgeTime').textContent = t;
-  }, 250);
   toast('Đang quay! Bấm “Dừng” khi xong.');
 }
 
 function stopRecording() {
   if (!recording) return;
   recording = false;
-  clearInterval(timerInt);
   $('btnFsStop').style.display = 'none';
   $('recBadge').style.display = 'none';
   $('btnStop').disabled = true;
