@@ -30,7 +30,7 @@
   main{ display:grid; grid-template-columns:minmax(0,1fr) 380px; gap:16px; padding:14px 24px 26px; max-width:1720px; margin:0 auto; }
   @media (max-width:1100px){ main{ grid-template-columns:1fr; } #srcStatus{ margin-left:0; } }
   .stage-wrap{ position:relative; width:min(100%, calc((100vh - 215px) * 16 / 9)); margin:0 auto; aspect-ratio:16/9; background:#0a0518; border:2px solid var(--line); border-radius:16px; overflow:hidden; }
-  canvas#stage{ width:100%; height:100%; display:block; }
+  canvas#stage{ width:100%; height:100%; display:block; touch-action:none; }
   /* ===== Teleprompter: lớp phủ DOM, KHÔNG vẽ lên canvas nên không lọt vào video ===== */
   #prompter{ position:absolute; left:50%; top:3.5%; transform:translateX(-50%); width:42%; max-height:44%; display:flex; flex-direction:column; border-radius:12px; border:1px solid rgba(245,197,66,.55); overflow:hidden; z-index:5; }
   #prompterHead{ display:flex; align-items:center; gap:8px; padding:5px 10px; background:rgba(20,8,45,.92); font-size:12px; color:var(--gold2); cursor:move; user-select:none; }
@@ -132,7 +132,7 @@
   <div class="logo">H</div>
   <h1>HannahEdit V3 TEST — Quay Màn Hình Giảng Bài</h1>
   <div class="badge testbadge">⚠ BẢN TEST — CHƯA PHÁT HÀNH · MÁY TÍNH (Chrome / Edge)</div>
-  <span class="verstamp">V3 TEST · bản 07/12 00:41</span>
+  <span class="verstamp">V3 TEST · bản 07/12 00:43</span>
 </header>
 
 <div id="topbar">
@@ -202,12 +202,13 @@
           </select>
         </div>
         <div class="ctl">
-          <label>Vị trí</label>
+          <label>Vị trí (chọn nhanh)</label>
           <select id="selCorner">
             <option value="br" selected>Góc dưới — phải</option>
             <option value="bl">Góc dưới — trái</option>
           </select>
         </div>
+        <p class="status" style="margin-top:6px;">Hoặc kéo thẳng khung mặt trên màn hình xem trước tới vị trí bất kỳ.</p>
         <div class="ctl">
           <label>Cỡ khung mặt <output id="oPip">17%</output></label>
           <input type="range" id="rPip" min="10" max="26" value="17">
@@ -343,6 +344,7 @@ function applyQuality() {
 let screenStream = null, camStream = null, micStream = null;   // micStream: micro riêng khi không bật webcam
 let screenResText = '';   // độ phân giải THẬT của nguồn màn hình (track.getSettings)
 let pipCorner = 'br', pipSizePct = 17, pipShape = 'rect45';
+let pipPosX = null, pipPosY = null;   // vị trí khung mặt do KÉO TAY (góc trên-trái, dạng tỉ lệ 0..1 theo CW/CH nên giữ nguyên khi đổi chất lượng); null = theo góc chọn nhanh
 let recording = false, countingDown = false;
 let audioCtx = null;
 
@@ -394,6 +396,31 @@ function drawCover(c, video, x, y, w, h) {
   const scale = Math.max(w / vw, h / vh);
   const dw = vw * scale, dh = vh * scale;
   c.drawImage(video, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
+}
+
+/* Hình chữ nhật khung mặt trên canvas ghép — NGUỒN DUY NHẤT cho cả vòng vẽ
+   (xem trước = video xuất) lẫn kéo thả. Vị trí kéo tay pipPosX/pipPosY thắng
+   góc chọn nhanh; kết quả luôn được kẹp để cả khung nằm trong canvas. */
+function pipRect() {
+  const pw = Math.round(CW * pipSizePct / 100);
+  const ph = pipShape === 'rect45' ? Math.round(pw * 5 / 4) : pw;
+  const margin = Math.round(38 * (CW / 1920));
+  let dx, dy;
+  if (pipPosX !== null && pipPosY !== null) {
+    dx = Math.round(pipPosX * CW); dy = Math.round(pipPosY * CH);
+  } else if (pipCorner === 'br') { dx = CW - margin - pw; dy = CH - margin - ph; }
+  else { dx = margin; dy = CH - margin - ph; }
+  dx = Math.max(0, Math.min(dx, CW - pw));
+  dy = Math.max(0, Math.min(dy, CH - ph));
+  return { dx, dy, pw, ph };
+}
+/* Dropdown chọn nhanh: chốt vị trí kéo tay về đúng góc (kèm lề như cũ). */
+function snapPipToCorner() {
+  const r = pipRect();
+  const margin = Math.round(38 * (CW / 1920));
+  const dx = pipCorner === 'br' ? CW - margin - r.pw : margin;
+  const dy = CH - margin - r.ph;
+  pipPosX = dx / CW; pipPosY = dy / CH;
 }
 
 /* =====================================================================
@@ -1036,14 +1063,12 @@ function renderLoop() {
   }
 
   if (camStream && camVideo.readyState >= 2 && camVideo.videoWidth) {
-    const pw = Math.round(CW * pipSizePct / 100);
-    const ph = pipShape === 'rect45' ? Math.round(pw * 5 / 4) : pw;
+    const pr = pipRect();   // vị trí + cỡ khung: cùng một nguồn cho xem trước, kéo thả và video xuất
+    const pw = pr.pw, ph = pr.ph;
     trackFaceStep();   // MediaPipe Face Landmarker (tại máy): cập nhật 468 điểm mốc trước khi xử lý
     processFace();   // xử lý ở độ phân giải gốc của camera (faceCanvas full-res)
 
-    const margin = Math.round(38 * u);
-    const dx = pipCorner === 'br' ? CW - margin - pw : margin;
-    const dy = CH - margin - ph;
+    const dx = pr.dx, dy = pr.dy;
 
     ctx.save();
     pipPath(ctx, dx, dy, pw, ph);
@@ -1426,8 +1451,54 @@ $('rBright').addEventListener('input', e => {
 });
 $('chkDeYellow').addEventListener('change', e => { deyellowOn = e.target.checked; });
 $('selShape').addEventListener('change', e => { pipShape = e.target.value; });
-$('selCorner').addEventListener('change', e => { pipCorner = e.target.value; });
+$('selCorner').addEventListener('change', e => { pipCorner = e.target.value; snapPipToCorner(); });
 $('rPip').addEventListener('input', e => { pipSizePct = +e.target.value; $('oPip').textContent = pipSizePct + '%'; });
+
+/* ---------- Kéo thả khung mặt ngay trên màn hình xem trước ----------
+   Toạ độ hiển thị → toạ độ canvas: canvas CSS co theo khung bọc nhưng nội
+   bộ luôn CW×CH, nên nhân tỉ lệ CW/rect.width (CH/rect.height). Vị trí lưu
+   dạng tỉ lệ pipPosX/pipPosY → giữ nguyên khi đổi chất lượng quay, và
+   renderLoop vẽ đúng vị trí đó lên canvas ghép = video xuất ra.
+   Khung nhắc chữ là lớp phủ DOM nằm TRÊN canvas: bấm vào nó thì sự kiện
+   trúng nó, không rơi xuống canvas, nên hai thao tác kéo không đụng nhau. */
+let pipDrag = null;
+function stagePoint(e) {
+  const r = stage.getBoundingClientRect();
+  return { x: (e.clientX - r.left) * CW / r.width, y: (e.clientY - r.top) * CH / r.height };
+}
+function pipShown() { return !!(camStream && camVideo.readyState >= 2 && camVideo.videoWidth); }
+function inPip(x, y) {
+  const r = pipRect();
+  return x >= r.dx && x <= r.dx + r.pw && y >= r.dy && y <= r.dy + r.ph;
+}
+stage.addEventListener('pointerdown', e => {
+  if (!pipShown()) return;
+  const p = stagePoint(e);
+  if (!inPip(p.x, p.y)) return;
+  const r = pipRect();
+  pipDrag = { offX: p.x - r.dx, offY: p.y - r.dy, pw: r.pw, ph: r.ph };
+  try { stage.setPointerCapture(e.pointerId); } catch (err) {}
+  stage.style.cursor = 'grabbing';
+  e.preventDefault();
+});
+stage.addEventListener('pointermove', e => {
+  if (pipDrag) {
+    const p = stagePoint(e);
+    const dx = Math.max(0, Math.min(p.x - pipDrag.offX, CW - pipDrag.pw));
+    const dy = Math.max(0, Math.min(p.y - pipDrag.offY, CH - pipDrag.ph));
+    pipPosX = dx / CW; pipPosY = dy / CH;
+  } else if (pipShown()) {
+    const p = stagePoint(e);
+    stage.style.cursor = inPip(p.x, p.y) ? 'grab' : '';
+  }
+});
+function endPipDrag() {
+  if (!pipDrag) return;
+  pipDrag = null;
+  stage.style.cursor = 'grab';
+}
+stage.addEventListener('pointerup', endPipDrag);
+stage.addEventListener('pointercancel', endPipDrag);
 
 /* =====================================================================
    HARNESS KIỂM TRA LÀM ĐẸP — chỉ có ở bản TEST.
